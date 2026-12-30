@@ -45,6 +45,18 @@ CONTROLS:
 - UP / DOWN            : Select Option
 - LEFT / RIGHT / ENTER : Toggle / Change Value
 
+
+
+
+
+
+<img width="914" height="508" alt="4" src="https://github.com/user-attachments/assets/ef916fd6-dfb8-4def-8a08-29b2cdd3bd82" />
+
+
+
+
+
+
 CREDITS & LINKS:
 - Created by PlayGamesJP
 - YouTube: https://www.youtube.com/@playgamesjp
@@ -102,6 +114,18 @@ STEUERUNG:
 - Q / E                  : Zwischen allen 8 Klassen wechseln
 - HOCH / RUNTER (UP/DOWN): Option auswählen
 - LINKS / RECHTS / ENTER : Umschalten / Wert ändern
+
+
+
+
+
+
+<img width="914" height="508" alt="4" src="https://github.com/user-attachments/assets/8c48219f-dfdd-4a74-ae7e-fa8c5cf66364" />
+
+
+
+
+
 
 CREDITS & LINKS:
 - Erstellt von PlayGamesJP
