@@ -1,4 +1,3 @@
-<img width="919" height="521" alt="1" src="https://github.com/user-attachments/assets/859caa8a-0ffb-4373-afa3-c5aca658bfcb" />
 Englisch
 ====================================================================
 PlayGamesJP Multi-Mod Menu v6.0 (Psych Engine 1.0.4)
@@ -7,9 +6,38 @@ PlayGamesJP Multi-Mod Menu v6.0 (Psych Engine 1.0.4)
 INSTALLATION:
 1. Extract the folder "PlayGamesJP_MultiMod_v6.0" directly into your
    "PsychEngine/mods/" directory.
+
+
+
+
+
+<img width="509" height="140" alt="6" src="https://github.com/user-attachments/assets/325095fa-5f21-41f4-b07a-e11130133e02" />
+
+
+
+
+
 2. Launch Psych Engine 1.0.4, open the "Mods" menu, and make sure
    "PlayGamesJP Multi-Mod Menu v6.0" is enabled (ON).
+
+
+
+
+
+<img width="898" height="494" alt="2" src="https://github.com/user-attachments/assets/b35bc32a-1639-49b6-8b38-d6c69199d282" />
+
+
+
+
 3. Jump into any song and press F2 (or INSERT) to open the menu!
+
+
+
+
+
+<img width="919" height="521" alt="1" src="https://github.com/user-attachments/assets/859caa8a-0ffb-4373-afa3-c5aca658bfcb" />
+
+
 
 CONTROLS:
 - F2 / INSERT          : Open & Close Mod Menu (Pauses the game)
@@ -29,15 +57,6 @@ without permission is not allowed.
 ====================================================================
 
 
-<img width="904" height="499" alt="5" src="https://github.com/user-attachments/assets/099c1205-bd7a-4f28-babc-40f87476e42f" />
-
-
-
-
-
-
-
-<img width="914" height="508" alt="4" src="https://github.com/user-attachments/assets/19e48fd3-cca4-41f5-ae63-a41a5163239f" />
 
 
 
@@ -49,10 +68,34 @@ PlayGamesJP Multi-Mod Menu v6.0 (Psych Engine 1.0.4)
 INSTALLATION:
 1. Entpacke den Ordner „PlayGamesJP_MultiMod_v6.0“ direkt in dein
    „PsychEngine/mods/“-Verzeichnis.
-2. Starte Psych Engine 1.0.4, öffne das „Mods“-Menü und stelle sicher,
+
+
+
+<img width="509" height="140" alt="6" src="https://github.com/user-attachments/assets/502842f2-2e0f-4b24-a452-71dee3807492" />
+
+
+
+   
+3. Starte Psych Engine 1.0.4, öffne das „Mods“-Menü und stelle sicher,
    dass „PlayGamesJP Multi-Mod Menu v6.0“ aktiviert (AN) ist.
-3. Starte einen beliebigen Song und drücke F2 (oder EINFG / INSERT),
+
+
+
+<img width="898" height="494" alt="2" src="https://github.com/user-attachments/assets/2fef9701-a008-4958-881c-003ff8bb137d" />
+
+
+   
+   
+5. Starte einen beliebigen Song und drücke F2 (oder EINFG / INSERT),
    um das Menü zu öffnen!
+
+
+
+
+<img width="919" height="521" alt="1" src="https://github.com/user-attachments/assets/b37bafdc-d24a-47c7-afe0-a1639fdef1a7" />
+
+
+
 
 STEUERUNG:
 - F2 / EINFG (INSERT)    : Mod-Menü öffnen & schließen (pausiert das Spiel)
@@ -75,7 +118,6 @@ Hochladen dieser Mod ohne Erlaubnis ist nicht erlaubt.
 
 
 
-<img width="904" height="499" alt="5" src="https://github.com/user-attachments/assets/cefa9eb3-5f21-4284-80bd-e0a5cae47407" />
 
 
 
@@ -84,4 +126,3 @@ Hochladen dieser Mod ohne Erlaubnis ist nicht erlaubt.
 
 
 
-<img width="920" height="193" alt="2" src="https://github.com/user-attachments/assets/70281d94-c952-40c8-9ef1-ea453617012d" />
