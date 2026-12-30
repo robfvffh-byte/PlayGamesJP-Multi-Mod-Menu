@@ -1,3 +1,4 @@
+Englisch
 ====================================================================
 PlayGamesJP Multi-Mod Menu v6.0 (Psych Engine 1.0.4)
 ====================================================================
@@ -22,6 +23,41 @@ CREDITS & LINKS:
 LICENSE:
 You are free to record and upload videos featuring this mod, as long
 as you credit PlayGamesJP and link my YouTube channel and the official
-GameBanana mod page in your video description. Re-uploading this mod
+Github mod page in your video description. Re-uploading this mod
 without permission is not allowed.
 ====================================================================
+
+
+
+
+
+Deutch
+====================================================================
+PlayGamesJP Multi-Mod Menu v6.0 (Psych Engine 1.0.4)
+====================================================================
+
+INSTALLATION:
+1. Entpacke den Ordner „PlayGamesJP_MultiMod_v6.0“ direkt in dein
+   „PsychEngine/mods/“-Verzeichnis.
+2. Starte Psych Engine 1.0.4, öffne das „Mods“-Menü und stelle sicher,
+   dass „PlayGamesJP Multi-Mod Menu v6.0“ aktiviert (AN) ist.
+3. Starte einen beliebigen Song und drücke F2 (oder EINFG / INSERT),
+   um das Menü zu öffnen!
+
+STEUERUNG:
+- F2 / EINFG (INSERT)    : Mod-Menü öffnen & schließen (pausiert das Spiel)
+- Q / E                  : Zwischen allen 8 Klassen wechseln
+- HOCH / RUNTER (UP/DOWN): Option auswählen
+- LINKS / RECHTS / ENTER : Umschalten / Wert ändern
+
+CREDITS & LINKS:
+- Erstellt von PlayGamesJP
+- YouTube: https://www.youtube.com/@playgamesjp
+
+LIZENZ:
+Du darfst gerne Videos mit dieser Mod aufnehmen und hochladen, solange
+du PlayGamesJP nennst und meinen YouTube-Kanal sowie die offizielle
+Github-Mod-Seite in deiner Videobeschreibung verlinkst. Ein erneutes
+Hochladen dieser Mod ohne Erlaubnis ist nicht erlaubt.
+====================================================================
+
