@@ -88,7 +88,7 @@ INSTALLATION:
 
 
    
-3. Starte Psych Engine 1.0.4, öffne das „Mods“-Menü und stelle sicher,
+2. Starte Psych Engine 1.0.4, öffne das „Mods“-Menü und stelle sicher,
    dass „PlayGamesJP Multi-Mod Menu v6.0“ aktiviert (AN) ist.
 
 
@@ -98,7 +98,7 @@ INSTALLATION:
 
    
    
-5. Starte einen beliebigen Song und drücke F2 (oder EINFG / INSERT),
+3. Starte einen beliebigen Song und drücke F2 (oder EINFG / INSERT),
    um das Menü zu öffnen!
 
 
