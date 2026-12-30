@@ -72,7 +72,7 @@ without permission is not allowed.
 
 
 
-Deutch
+Deutsch
 ====================================================================
 PlayGamesJP Multi-Mod Menu v6.0 (Psych Engine 1.0.4)
 ====================================================================
