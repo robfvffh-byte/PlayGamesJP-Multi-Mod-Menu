@@ -1,3 +1,4 @@
+<img width="919" height="521" alt="1" src="https://github.com/user-attachments/assets/859caa8a-0ffb-4373-afa3-c5aca658bfcb" />
 Englisch
 ====================================================================
 PlayGamesJP Multi-Mod Menu v6.0 (Psych Engine 1.0.4)
@@ -28,6 +29,15 @@ without permission is not allowed.
 ====================================================================
 
 
+<img width="904" height="499" alt="5" src="https://github.com/user-attachments/assets/099c1205-bd7a-4f28-babc-40f87476e42f" />
+
+
+
+
+
+
+
+<img width="914" height="508" alt="4" src="https://github.com/user-attachments/assets/19e48fd3-cca4-41f5-ae63-a41a5163239f" />
 
 
 
@@ -61,3 +71,17 @@ Github-Mod-Seite in deiner Videobeschreibung verlinkst. Ein erneutes
 Hochladen dieser Mod ohne Erlaubnis ist nicht erlaubt.
 ====================================================================
 
+
+
+
+
+<img width="904" height="499" alt="5" src="https://github.com/user-attachments/assets/cefa9eb3-5f21-4284-80bd-e0a5cae47407" />
+
+
+
+
+
+
+
+
+<img width="920" height="193" alt="2" src="https://github.com/user-attachments/assets/70281d94-c952-40c8-9ef1-ea453617012d" />
