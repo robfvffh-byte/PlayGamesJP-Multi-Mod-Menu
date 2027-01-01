@@ -92,7 +92,13 @@ Have fun with it! 🎮
 
 3. Starte einen beliebigen Song und drücke **F2** (oder **EINFG / INSERT**), um das Menü zu öffnen.
 
-   <img width="919" height="521" alt="1" src="https://github.com/user-attachments/assets/79b08aed-c51c-41eb-b966-6f4aa9ceb887" />
+
+
+
+<img width="919" height="521" alt="1" src="https://github.com/user-attachments/assets/471e8e63-4875-4cee-9483-074479b200a7" />
+
+
+
 
 ## 2. Installation – Codename Engine
 1. Lade `PlayGamesJP_MultiMod_Codename_v6.1.zip` unter Releases herunter und entpacke `PlayGamesJP_MultiMod_Codename_v6.1` in `CodenameEngine/addons/` (falls `addons` neben `mods` und `assets` fehlt, anlegen), damit es global in allen Songs & Mods läuft.
@@ -101,7 +107,12 @@ Have fun with it! 🎮
 
 2. Starte die Codename Engine, gehe in einen beliebigen Song und drücke **1** (oder **EINFG / INSERT**).
 
-   <img width="479" height="275" alt="2" src="https://github.com/user-attachments/assets/f0d676dd-c51c-4c2f-a9b3-2e09d0ff4a86" />
+
+
+<img width="479" height="275" alt="2" src="https://github.com/user-attachments/assets/9cd07a7c-462e-4d22-ba1f-ef39abf3935b" />
+
+
+   
 
 ## 3. Installation – Offizielles FNF / V-Slice 0.8.x (PC & Android)
 - **PC:** Entpacke `PlayGamesJP_MultiMod_VSlice_v6.1` nach `Funkin/mods/` und aktiviere den Mod bei Bedarf im Mods-Menü.
@@ -119,7 +130,11 @@ Have fun with it! 🎮
 - YouTube: https://www.youtube.com/@playgamesjp
 - GitHub: https://github.com/robfvffh-byte/PlayGamesJP-Multi-Mod-Menu
 
-<img width="914" height="508" alt="4" src="https://github.com/user-attachments/assets/dcf64920-466e-4053-801e-0acd5e651e7b" />
+
+
+<img width="914" height="508" alt="4" src="https://github.com/user-attachments/assets/9a09164a-44d0-47c5-b42c-93420e604367" />
+
+
 
 ## Lizenz
 Du darfst gerne Videos mit dieser Mod aufnehmen und hochladen, solange du PlayGamesJP nennst und den YouTube-Kanal sowie die offizielle GitHub-Seite in deiner Videobeschreibung verlinkst. Ein erneutes Hochladen dieser Mod ohne Erlaubnis ist nicht erlaubt.
