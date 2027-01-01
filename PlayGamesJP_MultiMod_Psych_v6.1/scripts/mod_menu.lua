@@ -1,10 +1,16 @@
 -- ============================================================================
 --  PlayGamesJP - MOD MENU v6.0 ("Community Multi-Mod Edition")
---  Psych Engine 1.0.4 | 8 Klassen (Q / E Navigation) | Echte Pause | Save
+--  Universal: Psych Engine 0.7.2 - 0.7.3 | 1.0-prerelease | 1.0 - 1.0.4
+--  8 Klassen (Q / E Navigation) | Echte Pause | Save-Manager (PlayGamesJP_ModMenu)
 --  Speicherort: mods/scripts/mod_menu.lua
 -- ============================================================================
 
 local SAVE_NAME = 'PlayGamesJP_ModMenu'
+
+-- Automatische Versions-Erkennung (0.7.2 / 0.7.2h / 0.7.3 / 1.0Pr / 1.0 - 1.0.4)
+local engineVerStr = tostring(version or '')
+local isLegacy07 = (string.sub(engineVerStr, 1, 3) == '0.7')
+local isExact100 = (engineVerStr == '1.0' or engineVerStr == '1.0.0')
 
 local menuOpen = false
 local activeTab = 1
@@ -115,6 +121,13 @@ local pausedDuringCountdown, pausedSongPos, savedMouseVisible = false, 0, false
 local savedCamZooming, lockedCamZoom = true, 1.0
 local oppHealthBefore, oppDrainProtected, bassShakeIntensity = nil, false, 0
 
+-- Debug-Hotkey-Sicherung (kompatibel mit 0.7.2 - 1.0.4)
+local savedDebugKeysChart, savedDebugKeysCharacter = nil, nil
+local debugKeysPatchedChart, debugKeysPatchedChar = false, false
+
+-- Haxe-Auto-Copilot-Status (umgeht 1.0.0 runHaxeCode-Limit & unterstützt 0.7.2-Fallback)
+local haxeHelperReady = false
+
 local lastRandTime, usedRandLanes = -999999, {}
 local noteColNames = {'purple', 'blue', 'green', 'red'}
 
@@ -210,6 +223,132 @@ local tabs = {
 local uiElements = {}
 
 -- ============================================================================
+--  Universal-Kompatibilitäts-Helfer (0.7.2 - 1.0.4)
+-- ============================================================================
+
+local function setSafeObjectCamera(tag, cam)
+    if isExact100 then
+        local ok = pcall(function()
+            setProperty(tag .. '.camera', instanceArg(cam), false, true)
+        end)
+        if not ok then
+            pcall(function() setObjectCamera(tag, cam) end)
+        end
+    else
+        local ok = pcall(function() setObjectCamera(tag, cam) end)
+        if not ok then
+            pcall(function()
+                setProperty(tag .. '.camera', instanceArg(cam), false, true)
+            end)
+        end
+    end
+end
+
+local function setDebugHotkeysPaused(paused)
+    if paused then
+        pcall(function()
+            local cKeys = getProperty('debugKeysChart')
+            if cKeys ~= nil then
+                savedDebugKeysChart = cKeys
+                debugKeysPatchedChart = true
+                setProperty('debugKeysChart', nil)
+            end
+        end)
+        pcall(function()
+            local chKeys = getProperty('debugKeysCharacter')
+            if chKeys ~= nil then
+                savedDebugKeysCharacter = chKeys
+                debugKeysPatchedChar = true
+                setProperty('debugKeysCharacter', nil)
+            end
+        end)
+    else
+        pcall(function()
+            if debugKeysPatchedChart then
+                setProperty('debugKeysChart', savedDebugKeysChart)
+                debugKeysPatchedChart = false
+                savedDebugKeysChart = nil
+            end
+        end)
+        pcall(function()
+            if debugKeysPatchedChar then
+                setProperty('debugKeysCharacter', savedDebugKeysCharacter)
+                debugKeysPatchedChar = false
+                savedDebugKeysCharacter = nil
+            end
+        end)
+    end
+end
+
+local function initAutoCopilotHaxe()
+    local ok = pcall(function()
+        runHaxeCode([[
+            function pgjpHitNote(idx) {
+                if (idx >= 0 && idx < game.notes.length) {
+                    var n = game.notes.members[idx];
+                    if (n != null && !n.wasGoodHit) {
+                        game.goodNoteHit(n);
+                        return true;
+                    }
+                }
+                return false;
+            }
+        ]])
+        haxeHelperReady = true
+    end)
+    if not ok then haxeHelperReady = false end
+end
+
+local function triggerAutoCopilotEngineHit(i)
+    local prevLen = getProperty('notes.length') or 0
+    local hitViaFn = false
+
+    if haxeHelperReady then
+        local ok = pcall(function()
+            runHaxeFunction('pgjpHitNote', {i})
+        end)
+        if ok then
+            local afterLen = getProperty('notes.length') or 0
+            local stillUnhit = (afterLen == prevLen) and (getPropertyFromGroup('notes', i, 'wasGoodHit') == false)
+            if not stillUnhit then
+                hitViaFn = true
+            elseif not isExact100 then
+                haxeHelperReady = false
+            end
+        elseif not isExact100 then
+            haxeHelperReady = false
+        end
+    end
+
+    if not hitViaFn then
+        pcall(function()
+            runHaxeCode("var idx = " .. i .. "; if (idx >= 0 && idx < game.notes.length) { var n = game.notes.members[idx]; if (n != null && !n.wasGoodHit) game.goodNoteHit(n); }")
+        end)
+    end
+end
+
+local function getMusicLengthMs()
+    local len = 0
+    pcall(function()
+        local mLen = getPropertyFromClass('flixel.FlxG', 'sound.music.length')
+        if type(mLen) == 'number' and mLen > 0 then len = mLen end
+    end)
+    if len <= 0 then
+        local sLen = getProperty('songLength')
+        if type(sLen) == 'number' and sLen > 0 then len = sLen end
+    end
+    return len
+end
+
+local function isMusicPlayingSafe()
+    local playing = false
+    pcall(function()
+        playing = (getPropertyFromClass('flixel.FlxG', 'sound.music.playing') == true)
+    end)
+    return playing
+end
+
+-- ============================================================================
 --  Regenbogen-Palette & Save-Manager
 -- ============================================================================
 
@@ -283,7 +422,17 @@ end
 
 local function bfHasAnim(animName)
     if getProperty('boyfriend') == nil then return false end
-    return (callMethod('boyfriend.hasAnimation', {animName}) == true)
+    local ok, res = pcall(function()
+        return callMethod('boyfriend.hasAnimation', {animName})
+    end)
+    if ok and type(res) == 'boolean' then return res end
+
+    local ok2, res2 = pcall(function()
+        return callMethod('boyfriend.animOffsets.exists', {animName})
+    end)
+    if ok2 and type(res2) == 'boolean' then return res2 end
+
+    return (animName == 'idle' or animName == 'singLEFT' or animName == 'singDOWN' or animName == 'singUP' or animName == 'singRIGHT')
 end
 
 local function getWeekend1CombatAnim(noteType)
@@ -351,42 +500,60 @@ local function resolveWeekend1Anim(targetAnim)
 end
 
 -- ============================================================================
---  Pause & Audio-Sync
+--  Pause & Audio-Sync (pcall-geschützt für 0.7.2 - 1.0.4)
 -- ============================================================================
 
 local function setCharactersPaused(isPaused)
     for _, ch in ipairs({'boyfriend', 'dad', 'gf'}) do
-        if getProperty(ch) ~= nil and getProperty(ch .. '.animation.curAnim') ~= nil then
-            setProperty(ch .. '.animation.curAnim.paused', isPaused)
-        end
+        pcall(function()
+            if getProperty(ch) ~= nil and getProperty(ch .. '.animation.curAnim') ~= nil then
+                setProperty(ch .. '.animation.curAnim.paused', isPaused)
+            end
+        end)
     end
 end
 
 local function pauseAudioTracks()
-    if getPropertyFromClass('flixel.FlxG', 'sound.music') ~= nil then
-        callMethodFromClass('flixel.FlxG', 'sound.music.pause', {})
-    end
-    if getProperty('vocals') ~= nil then callMethod('vocals.pause', {}) end
-    if getProperty('opponentVocals') ~= nil then callMethod('opponentVocals.pause', {}) end
+    pcall(function()
+        if getPropertyFromClass('flixel.FlxG', 'sound.music') ~= nil then
+            callMethodFromClass('flixel.FlxG', 'sound.music.pause', {})
+        end
+    end)
+    pcall(function()
+        if getProperty('vocals') ~= nil then
+            callMethod('vocals.pause', {})
+        end
+    end)
+    pcall(function()
+        if getProperty('opponentVocals') ~= nil then
+            callMethod('opponentVocals.pause', {})
+        end
+    end)
 end
 
 local function resumeAudioTracksSynced(targetPos)
-    setPropertyFromClass('backend.Conductor', 'songPosition', targetPos)
-    if getPropertyFromClass('flixel.FlxG', 'sound.music') ~= nil then
-        setPropertyFromClass('flixel.FlxG', 'sound.music.time', targetPos)
-        callMethodFromClass('flixel.FlxG', 'sound.music.resume', {})
-    end
-    for _, vTag in ipairs({'vocals', 'opponentVocals'}) do
-        if getProperty(vTag) ~= nil then
-            local len = getProperty(vTag .. '.length') or 0
-            if len > 0 and targetPos <= len then
-                setProperty(vTag .. '.time', targetPos)
-                callMethod(vTag .. '.resume', {})
-            end
+    pcall(function()
+        setPropertyFromClass('backend.Conductor', 'songPosition', targetPos)
+    end)
+    pcall(function()
+        if getPropertyFromClass('flixel.FlxG', 'sound.music') ~= nil then
+            setPropertyFromClass('flixel.FlxG', 'sound.music.time', targetPos)
+            callMethodFromClass('flixel.FlxG', 'sound.music.resume', {})
         end
+    end)
+    for _, vTag in ipairs({'vocals', 'opponentVocals'}) do
+        pcall(function()
+            if getProperty(vTag) ~= nil then
+                local len = getProperty(vTag .. '.length') or 0
+                if len > 0 and targetPos <= len then
+                    setProperty(vTag .. '.time', targetPos)
+                    callMethod(vTag .. '.resume', {})
+                end
+            end
+        end)
     end
     if playbackModified then
-        setProperty('playbackRate', playbackRates[playbackIndex])
+        pcall(function() setProperty('playbackRate', playbackRates[playbackIndex]) end)
     end
 end
 
@@ -506,7 +673,7 @@ end
 
 local function applyHudVisibility()
     for k, orig in pairs(origHudVisible) do
-        setProperty(k .. '.visible', (not cheats.hideHud) and orig)
+        pcall(function() setProperty(k .. '.visible', (not cheats.hideHud) and orig) end)
     end
 end
 
@@ -623,7 +790,7 @@ end
 
 local function applyAllVisualStates()
     setProperty('cpuControlled', cheats.botplay)
-    setProperty('botplayTxt.visible', cheats.botplay)
+    pcall(function() setProperty('botplayTxt.visible', cheats.botplay) end)
     if cheats.godMode then
         setProperty('health', 2.0)
     else
@@ -663,7 +830,7 @@ local function applyAllVisualStates()
         cameraShake('game', 0, 0)
         cameraShake('hud', 0, 0)
     else
-        setProperty('camZooming', savedCamZooming or (pausedSongPos > 0) or (getSongPosition() > 0))
+        setProperty('camZooming', savedCamZooming or (pausedSongPos > 0) or ((getSongPosition() or 0) > 0))
     end
 
     syncPlayOpponentNotes()
@@ -730,7 +897,7 @@ local function seekSongByOffset(deltaMs, isForward)
     end
 
     local curTime = math.max(0, menuOpen and pausedSongPos or (getSongPosition() or 0))
-    local songLen = getPropertyFromClass('flixel.FlxG', 'sound.music.length') or getProperty('songLength') or 0
+    local songLen = getMusicLengthMs()
     local targetTime = math.max(0, curTime + deltaMs)
     if songLen > 0 and targetTime >= songLen - 500 then targetTime = math.max(curTime, songLen - 500) end
 
@@ -739,16 +906,32 @@ local function seekSongByOffset(deltaMs, isForward)
     if indieActive then hideIndieWarning() end
     if iceActive then unfreezeIce() end
 
-    if isForward then callMethod('clearNotesBefore', {targetTime}) end
-    callMethod('setSongTime', {targetTime})
-
-    setPropertyFromClass('flixel.FlxG', 'sound.music.time', targetTime)
-    for _, vTag in ipairs({'vocals', 'opponentVocals'}) do
-        local vLen = getProperty(vTag .. '.length') or 0
-        if vLen > 0 and targetTime <= vLen then setProperty(vTag .. '.time', targetTime) end
+    if isForward then
+        pcall(function() callMethod('clearNotesBefore', {targetTime}) end)
     end
-    setPropertyFromClass('backend.Conductor', 'songPosition', targetTime)
-    if playbackModified then setProperty('playbackRate', playbackRates[playbackIndex]) end
+    pcall(function() callMethod('setSongTime', {targetTime}) end)
+
+    pcall(function()
+        if getPropertyFromClass('flixel.FlxG', 'sound.music') ~= nil then
+            setPropertyFromClass('flixel.FlxG', 'sound.music.time', targetTime)
+        end
+    end)
+    for _, vTag in ipairs({'vocals', 'opponentVocals'}) do
+        pcall(function()
+            if getProperty(vTag) ~= nil then
+                local vLen = getProperty(vTag .. '.length') or 0
+                if vLen > 0 and targetTime <= vLen then
+                    setProperty(vTag .. '.time', targetTime)
+                end
+            end
+        end)
+    end
+    pcall(function()
+        setPropertyFromClass('backend.Conductor', 'songPosition', targetTime)
+    end)
+    if playbackModified then
+        pcall(function() setProperty('playbackRate', playbackRates[playbackIndex]) end)
+    end
 
     if menuOpen then
         pausedSongPos = targetTime
@@ -773,7 +956,7 @@ local function createMenuSprite(tag, x, y, w, h, color, targetAlpha)
     makeLuaSprite(tag, '', x, y)
     makeGraphic(tag, w, h, color)
     setScrollFactor(tag, 0, 0)
-    setObjectCamera(tag, 'camOther')
+    setSafeObjectCamera(tag, 'camOther')
     setProperty(tag .. '.alpha', 0)
     setProperty(tag .. '.visible', false)
     addLuaSprite(tag, true)
@@ -786,7 +969,7 @@ local function createMenuText(tag, text, width, x, y, size, color, borderSize, b
     setTextColor(tag, color)
     setTextBorder(tag, borderSize, borderColor)
     setTextAlignment(tag, align)
-    setObjectCamera(tag, 'camOther')
+    setSafeObjectCamera(tag, 'camOther')
     setProperty(tag .. '.alpha', 0)
     setProperty(tag .. '.visible', false)
     addLuaText(tag)
@@ -921,11 +1104,14 @@ local function setMenuOpen(state)
         setProperty('canPause', false)
         setProperty('generatedMusic', false)
         setProperty('startedCountdown', false)
+        setDebugHotkeysPaused(true)
         setPropertyFromClass('flixel.FlxG', 'mouse.visible', true)
         setCharactersPaused(true)
 
         if pausedDuringCountdown then
-            if getProperty('startTimer') ~= nil then setProperty('startTimer.active', false) end
+            pcall(function()
+                if getProperty('startTimer') ~= nil then setProperty('startTimer.active', false) end
+            end)
         else
             pauseAudioTracks()
         end
@@ -957,12 +1143,17 @@ local function setMenuOpen(state)
         setProperty('startedCountdown', savedStartedCountdown)
         setProperty('generatedMusic', savedGeneratedMusic)
         setProperty('canPause', savedCanPause)
+        setDebugHotkeysPaused(false)
         setPropertyFromClass('flixel.FlxG', 'mouse.visible', savedMouseVisible)
         setCharactersPaused(false)
 
         if pausedDuringCountdown then
-            setPropertyFromClass('backend.Conductor', 'songPosition', pausedSongPos)
-            if getProperty('startTimer') ~= nil then setProperty('startTimer.active', true) end
+            pcall(function()
+                setPropertyFromClass('backend.Conductor', 'songPosition', pausedSongPos)
+            end)
+            pcall(function()
+                if getProperty('startTimer') ~= nil then setProperty('startTimer.active', true) end
+            end)
         else
             resumeAudioTracksSynced(pausedSongPos)
         end
@@ -1025,7 +1216,7 @@ local function applyItemChange(dir)
     elseif item.id == 'playback' then
         playbackIndex = cycleIdx(playbackIndex, #playbackRates, dir)
         playbackModified = true
-        setProperty('playbackRate', playbackRates[playbackIndex])
+        pcall(function() setProperty('playbackRate', playbackRates[playbackIndex]) end)
         playSound('scrollMenu', 0.45)
 
     elseif item.id == 'arrowSpeed' then
@@ -1095,6 +1286,7 @@ local function applyItemChange(dir)
             menuOpen = false
             setProperty('startedCountdown', savedStartedCountdown)
             setProperty('generatedMusic', savedGeneratedMusic)
+            setDebugHotkeysPaused(false)
             setPropertyFromClass('flixel.FlxG', 'mouse.visible', savedMouseVisible)
             setCharactersPaused(false)
             for _, el in ipairs(uiElements) do
@@ -1113,10 +1305,13 @@ local function applyItemChange(dir)
             menuOpen = false
             setProperty('startedCountdown', savedStartedCountdown)
             setProperty('generatedMusic', savedGeneratedMusic)
+            setDebugHotkeysPaused(false)
             setPropertyFromClass('flixel.FlxG', 'mouse.visible', savedMouseVisible)
             setCharactersPaused(false)
             if pausedDuringCountdown then
-                if getProperty('startTimer') ~= nil then setProperty('startTimer.active', true) end
+                pcall(function()
+                    if getProperty('startTimer') ~= nil then setProperty('startTimer.active', true) end
+                end)
             else
                 resumeAudioTracksSynced(pausedSongPos)
             end
@@ -1156,7 +1351,7 @@ local function makeOverlaySprite(tag, x, y, w, h, color, alpha, vis)
     makeLuaSprite(tag, '', x, y)
     makeGraphic(tag, w, h, color)
     setScrollFactor(tag, 0, 0)
-    setObjectCamera(tag, 'camOther')
+    setSafeObjectCamera(tag, 'camOther')
     setProperty(tag .. '.alpha', alpha)
     setProperty(tag .. '.visible', vis)
     addLuaSprite(tag, true)
@@ -1168,24 +1363,29 @@ local function makeOverlayText(tag, txt, w, x, y, sz, col, bSz, bCol, align, vis
     setTextColor(tag, col)
     setTextBorder(tag, bSz, bCol)
     setTextAlignment(tag, align)
-    setObjectCamera(tag, 'camOther')
+    setSafeObjectCamera(tag, 'camOther')
     setProperty(tag .. '.visible', vis)
     addLuaText(tag)
 end
 
 function onCreatePost()
     buildRainbowPalette()
+    initAutoCopilotHaxe()
 
     defaultSongSpeed = getProperty('songSpeed') or 1.0
     origDefaultCamZoom = getProperty('defaultCamZoom') or 1.0
     savedCamZooming = (getProperty('camZooming') == true)
-    origDownScroll = (getPropertyFromClass('backend.ClientPrefs', 'data.downScroll') == true)
+    pcall(function()
+        origDownScroll = (getPropertyFromClass('backend.ClientPrefs', 'data.downScroll') == true)
+    end)
     flippedDownScroll = origDownScroll
     scrollFlipCurY = origDownScroll and 570 or 50
     playbackIndex, playbackModified, arrowSpeedIndex = 3, false, 1
 
     for k, _ in pairs(origHudVisible) do
-        origHudVisible[k] = (getProperty(k .. '.visible') ~= false)
+        pcall(function()
+            origHudVisible[k] = (getProperty(k .. '.visible') ~= false)
+        end)
     end
     for d = 0, 3 do
         origPlayerStrumX[d]  = getPropertyFromGroup('playerStrums', d, 'x')
@@ -1301,7 +1501,9 @@ function onCreatePost()
 end
 
 function onSongStart()
-    if playbackModified then setProperty('playbackRate', playbackRates[playbackIndex]) end
+    if playbackModified then
+        pcall(function() setProperty('playbackRate', playbackRates[playbackIndex]) end)
+    end
 end
 
 function onResume()
@@ -1350,12 +1552,14 @@ function onSpawnNote(id, noteData, noteType, isSustainNote, strumTime)
             end
             setPropertyFromGroup('notes', id, 'noteData', newDir)
             local colName = noteColNames[newDir + 1]
-            if isSustainNote then
-                local curAnim = getPropertyFromGroup('notes', id, 'animation.curAnim.name') or ''
-                callMethod('notes.members[' .. id .. '].animation.play', {colName .. (string.find(curAnim, 'holdend') and 'holdend' or 'hold'), true})
-            else
-                callMethod('notes.members[' .. id .. '].animation.play', {colName .. 'Scroll', true})
-            end
+            pcall(function()
+                if isSustainNote then
+                    local curAnim = getPropertyFromGroup('notes', id, 'animation.curAnim.name') or ''
+                    callMethod('notes.members[' .. id .. '].animation.play', {colName .. (string.find(curAnim, 'holdend') and 'holdend' or 'hold'), true})
+                else
+                    callMethod('notes.members[' .. id .. '].animation.play', {colName .. 'Scroll', true})
+                end
+            end)
         end
     end
 end
@@ -1542,8 +1746,10 @@ function onUpdate(elapsed)
         setProperty('canPause', false)
         setProperty('generatedMusic', false)
         setProperty('startedCountdown', false)
-        setPropertyFromClass('backend.Conductor', 'songPosition', pausedSongPos)
-        if not pausedDuringCountdown and getPropertyFromClass('flixel.FlxG', 'sound.music.playing') then
+        pcall(function()
+            setPropertyFromClass('backend.Conductor', 'songPosition', pausedSongPos)
+        end)
+        if not pausedDuringCountdown and isMusicPlayingSafe() then
             pauseAudioTracks()
         end
 
@@ -1571,7 +1777,7 @@ function onUpdate(elapsed)
             applyItemChange(0)
         end
 
-        local mx, my = getMouseX('other'), getMouseY('other')
+        local mx, my = getMouseX('other') or 0, getMouseY('other') or 0
         local newHover = 0
         for t = 1, #tabs do
             if mx >= tabX[t] and mx <= (tabX[t] + tabW) and my >= tabY[t] and my <= (tabY[t] + tabH) then
@@ -1617,8 +1823,10 @@ function onUpdatePost(elapsed)
     if inGameOver then return end
 
     if menuOpen then
-        setPropertyFromClass('backend.Conductor', 'songPosition', pausedSongPos)
-        if not pausedDuringCountdown and getPropertyFromClass('flixel.FlxG', 'sound.music.playing') then
+        pcall(function()
+            setPropertyFromClass('backend.Conductor', 'songPosition', pausedSongPos)
+        end)
+        if not pausedDuringCountdown and isMusicPlayingSafe() then
             pauseAudioTracks()
         end
     end
@@ -1684,12 +1892,14 @@ function onUpdatePost(elapsed)
                     setPropertyFromGroup('notes', i, 'ratingDisabled', true)
                     setPropertyFromGroup('notes', i, 'rating', ratingNames[rc])
 
-                    -- Sauberen Treffer über die Engine auslösen
-                    runHaxeCode("var idx = " .. i .. "; if (idx >= 0 && idx < game.notes.length) { var n = game.notes.members[idx]; if (n != null && !n.wasGoodHit) game.goodNoteHit(n); }")
+                    -- Sauberen Treffer über die Engine auslösen (0.7.2 - 1.0.4 sicher)
+                    triggerAutoCopilotEngineHit(i)
 
                     -- Spieler-Strum aufleuchten lassen
                     local strumDir = (dir ~= nil) and (dir % 4) or math.random(0, 3)
-                    callMethod('playerStrums.members[' .. strumDir .. '].playAnim', {'confirm', true})
+                    pcall(function()
+                        callMethod('playerStrums.members[' .. strumDir .. '].playAnim', {'confirm', true})
+                    end)
                     setPropertyFromGroup('playerStrums', strumDir, 'resetAnim', isSustain and 0.12 or 0.15)
 
                     -- Komplettes Weekend-1 / Blazin' Animation-Mapping
@@ -1717,7 +1927,7 @@ function onUpdatePost(elapsed)
                     end
 
                     -- Animation nur auf den Player anwenden
-                    if anim ~= nil and getProperty('boyfriend.animation') ~= nil then
+                    if anim ~= nil and getProperty('boyfriend') ~= nil then
                         characterPlayAnim('boyfriend', anim, true)
                         setProperty('boyfriend.specialAnim', anim ~= 'idle' and anim ~= 'danceLeft')
                         setProperty('boyfriend.holdTimer', 0)
@@ -1726,9 +1936,11 @@ function onUpdatePost(elapsed)
                     -- Score, Hits & Ratings sauber mitzählen (da ratingDisabled = true)
                     if not isSustain then
                         addScore(scores[rc])
-                        if getProperty('ratingsData[' .. rc .. '].hits') ~= nil then
-                            setProperty('ratingsData[' .. rc .. '].hits', getProperty('ratingsData[' .. rc .. '].hits') + 1)
-                        end
+                        pcall(function()
+                            if getProperty('ratingsData[' .. rc .. '].hits') ~= nil then
+                                setProperty('ratingsData[' .. rc .. '].hits', getProperty('ratingsData[' .. rc .. '].hits') + 1)
+                            end
+                        end)
                         setProperty('totalNotesHit', (getProperty('totalNotesHit') or 0) + mods[rc])
                         addHits(1)
                         setProperty('totalPlayed', (getProperty('totalPlayed') or 0) + 1)
@@ -1739,19 +1951,24 @@ function onUpdatePost(elapsed)
         end
 
         if hitNorm then
-            callMethod('RecalculateRating', {false})
+            pcall(function() callMethod('RecalculateRating', {false}) end)
             if botAccIndex == 1 then
                 setProperty('ratingPercent', 1)
                 setProperty('ratingFC', 'SFC')
             end
         end
 
-        -- Auto-Idle Fix (Spritesheet & Animate Atlas wie pico-blazin)
+        -- Auto-Idle Fix (Spritesheet & Animate Atlas wie pico-blazin, 0.7.2 - 1.0.4 sicher)
         if getProperty('boyfriend') ~= nil and getProperty('boyfriend.specialAnim') then
             local finished = false
-            if getProperty('boyfriend.isAnimateAtlas') == true and getProperty('boyfriend.atlas') ~= nil and getProperty('boyfriend.atlas.anim') ~= nil then
-                finished = (getProperty('boyfriend.atlas.anim.finished') == true)
-            else
+            local handledAtlas = false
+            pcall(function()
+                if getProperty('boyfriend.isAnimateAtlas') == true and getProperty('boyfriend.atlas') ~= nil and getProperty('boyfriend.atlas.anim') ~= nil then
+                    handledAtlas = true
+                    finished = (getProperty('boyfriend.atlas.anim.finished') == true)
+                end
+            end)
+            if not handledAtlas then
                 local animCur = getProperty('boyfriend.animation.curAnim')
                 if animCur ~= nil and getProperty('boyfriend.animation.curAnim.finished') then
                     finished = true
@@ -1772,7 +1989,11 @@ function onUpdatePost(elapsed)
     -- Modcharts, Pendel & Kamera-Neigung / Kopfstand
     local beatPhase = getProperty('curDecBeat')
     if beatPhase == nil then
-        beatPhase = (getSongPosition() or 0) / math.max(1, getPropertyFromClass('backend.Conductor', 'crochet') or 500)
+        local cVal = 500
+        pcall(function()
+            cVal = getPropertyFromClass('backend.Conductor', 'crochet') or 500
+        end)
+        beatPhase = (getSongPosition() or 0) / math.max(1, cVal)
     end
 
     if cheats.hypnoPendulum then
@@ -1868,10 +2089,11 @@ function onUpdatePost(elapsed)
     end
 
     if cheats.liveStats then
-        local bpm = getPropertyFromClass('backend.Conductor', 'bpm') or 120
+        local bpm = 120
+        pcall(function() bpm = getPropertyFromClass('backend.Conductor', 'bpm') or 120 end)
         local acc = (getProperty('ratingPercent') or 0) * 100
         local curMs = math.max(0, menuOpen and pausedSongPos or (getSongPosition() or 0))
-        local totMs = getProperty('songLength') or getPropertyFromClass('flixel.FlxG', 'sound.music.length') or 0
+        local totMs = getMusicLengthMs()
         local cSec, tSec = math.floor(curMs / 1000), math.floor(totMs / 1000)
         setTextString('pgjp_stats_txt', string.format(
             'BPM: %d   |   FPS: %d\nGenauigkeit: %.2f%%\nSong-Zeit: %d:%02d / %d:%02d',
@@ -1902,7 +2124,10 @@ function goodNoteHitPre(id, noteData, noteType, isSustainNote)
     end
     enforceMinHp()
     if cheats.alwaysSick and not isSustainNote then
-        local rOffset = getPropertyFromClass('backend.ClientPrefs', 'data.ratingOffset') or 0
+        local rOffset = 0
+        pcall(function()
+            rOffset = getPropertyFromClass('backend.ClientPrefs', 'data.ratingOffset') or 0
+        end)
         setPropertyFromGroup('notes', id, 'strumTime', getSongPosition() - rOffset)
     end
 end
@@ -1999,6 +2224,7 @@ function onGameOver()
         setProperty('startedCountdown', savedStartedCountdown)
         setProperty('generatedMusic', savedGeneratedMusic)
         setProperty('canPause', savedCanPause)
+        setDebugHotkeysPaused(false)
         setPropertyFromClass('flixel.FlxG', 'mouse.visible', savedMouseVisible)
         setCharactersPaused(false)
         for _, el in ipairs(uiElements) do
@@ -2046,8 +2272,11 @@ end
 
 function onDestroy()
     if uiReady then
+        setDebugHotkeysPaused(false)
         setCharactersPaused(false)
-        setPropertyFromClass('flixel.FlxG', 'mouse.visible', savedMouseVisible)
+        pcall(function()
+            setPropertyFromClass('flixel.FlxG', 'mouse.visible', savedMouseVisible)
+        end)
         savePersistentSettings()
     end
 end

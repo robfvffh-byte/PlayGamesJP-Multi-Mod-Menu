@@ -1,0 +1,3497 @@
+// ============================================================================
+//  PlayGamesJP (V-SLICE v6.1 - "Community Multi-Mod Edition")
+//  Universal: Friday Night Funkin' (V-Slice / Polymod Module)
+//  8 Klassen (Q / E Navigation) | Echte Pause | Save-Manager (Save.instance.modOptions)
+//  Speicherort: mods/PlayGamesJP_MultiMod_VSlice/scripts/modules/PlayGamesJPModMenu.hxc
+// ============================================================================
+
+import flixel.FlxCamera;
+import flixel.FlxG;
+import flixel.FlxSprite;
+import flixel.math.FlxPoint;
+import flixel.text.FlxText;
+import flixel.tweens.FlxEase;
+import flixel.tweens.FlxTween;
+import flixel.util.FlxTimer;
+import funkin.Conductor;
+import funkin.Highscore;
+import funkin.Paths;
+import funkin.PlayerSettings;
+import funkin.Preferences;
+import funkin.audio.FunkinSound;
+import funkin.graphics.FunkinSprite;
+import funkin.modding.events.HitNoteScriptEvent;
+import funkin.modding.module.Module;
+import funkin.play.PlayState;
+import funkin.play.notes.Strumline;
+import funkin.play.notes.StrumlineNote;
+import funkin.save.Save;
+import Math;
+import Std;
+import StringTools;
+
+class PlayGamesJPModMenu extends Module {
+    public function new() {
+        super("PlayGamesJPModMenu");
+    }
+
+    // ------------------------------------------------------------------------
+    //  Status-, UI- & Layout-Variablen
+    // ------------------------------------------------------------------------
+    var menuCam:FlxCamera = null;
+    var uiReady:Bool = false;
+    var uiOwner:Dynamic = null;          // PlayState, für die die UI gebaut wurde
+    var retiredPlayState:Dynamic = null; // PlayState, die gerade abgebaut wird
+
+    // Touch- / Mobile-Steuerung
+    var touchBtnBg:Dynamic = null;   // FunkinSprite (nötig für die Hitbox-Sperrzone)
+    var touchBtnTxt:Dynamic = null;
+    var touchBtnW:Int = 136;
+    var touchBtnH:Int = 30;
+    var touchBtnY:Int = 8;
+    var actionBarY:Int = 463;        // unter dem Panel
+    var actionBtnW:Int = 190;
+    var actionBtnH:Int = 48;
+    var actionBtnStep:Int = 197;
+    var tapX:Float = 0.0;
+    var tapY:Float = 0.0;
+    var touchLockout:Float = 0.0;    // verhindert Doppel-Tipp durch emulierte Maus
+    var closingByTouch:Bool = false;
+    var hitboxGuarded:Bool = false;
+
+    // Aktions-Button (ersetzt SPACE / SHIFT am Handy)
+    var actionGlow:Dynamic = null;
+    var actionBg:Dynamic = null;     // FunkinSprite (Hitbox-Sperrzone)
+    var actionTxt:Dynamic = null;
+    var actionBtnBig_W:Int = 250;
+    var actionBtnBig_H:Int = 65;
+    var actionBtnBig_Y:Int = 470;
+    var actionZoneActive:Bool = false;
+    var actionZoneDelay:Float = 0.0;
+    var menuOpen:Bool = false;
+    var endingSongFlag:Bool = false;
+    var activeTab:Int = 0;       // 0..7 (8 Klassen)
+    var selectedIndex:Int = 0;   // 0..n-1
+    var hoveredTab:Int = -1;
+
+    var resetFeedbackActive:Bool = false;
+    var presetFeedbackActive:Bool = false;
+    var chaosFeedbackActive:Bool = false;
+    var skipFwdFeedback:String = null;
+    var skipBackFeedback:String = null;
+
+    var panelX:Int = 24;
+    var panelY:Int = 12;
+    var panelW:Int = 584;
+    var headerH:Int = 52;
+    var tabBarY1:Int = 70;  // panelY + headerH + 6
+    var tabH:Int = 24;
+    var tabBarY2:Int = 98;  // tabBarY1 + tabH + 4
+    var tabW:Int = 138;
+    var tabGap:Int = 4;
+    var tabX:Array<Int> = [];
+    var tabY:Array<Int> = [];
+
+    var maxRows:Int = 11;
+    var listStartY:Int = 130; // tabBarY2 + tabH + 8
+    var rowH:Int = 24;
+    var rowStep:Int = 27;
+    var footerY:Int = 429;    // listStartY + (maxRows * rowStep) + 2
+    var footerH:Int = 28;
+    var panelH:Int = 445;     // (footerY + footerH) - panelY
+    var slideOffset:Int = -55;
+
+    // Geschwindigkeiten (NICHT gespeichert -> immer neutral beim Songstart)
+    var playbackRates:Array<Float> = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+    var playbackLabels:Array<String> = ["0.5x", "0.75x", "1.0x", "1.25x", "1.5x", "2.0x"];
+    var playbackIndex:Int = 2;
+    var playbackModified:Bool = false;
+
+    var arrowSpeedValues:Array<Dynamic> = [null, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0];
+    var arrowSpeedLabels:Array<String> = ["Standard", "1.5", "2.0", "2.5", "3.0", "3.5", "4.0"];
+    var arrowSpeedIndex:Int = 0;
+    var origPlayerSpeed:Float = 1.0;
+    var origOpponentSpeed:Float = 1.0;
+
+    // Gespeicherte Regler (0-basiert)
+    var botAccLabels:Array<String> = ["100% Perfekt", "95% Pro", "88% Menschlich"];
+    var botAccColors:Array<Int> = [0xFF39FF14, 0xFF00F0FF, 0xFFFFD700];
+    var botAccIndex:Int = 0;
+
+    var drainLabels:Array<String> = ["Aus (0.0)", "Standard", "Leicht (0.015)", "Mittel (0.035)", "Stark (0.065)", "Extrem (0.12)"];
+    var drainValues:Array<Dynamic> = [0.0, null, 0.015, 0.035, 0.065, 0.12];
+    var drainColors:Array<Int> = [0xFF39FF14, 0xFF00F0FF, 0xFFFFD700, 0xFFFF9E00, 0xFFFF5533, 0xFFFF2A4B];
+    var drainIndex:Int = 1;
+
+    var minHpLabels:Array<String> = ["Aus (0.0)", "0.1", "0.5", "1.0", "1.5", "2.0"];
+    var minHpValues:Array<Float> = [0.0, 0.1, 0.5, 1.0, 1.5, 2.0];
+    var minHpColors:Array<Int> = [0xFF00F0FF, 0xFFFFD700, 0xFF39FF14, 0xFF39FF14, 0xFF39FF14, 0xFF39FF14];
+    var minHpIndex:Int = 0;
+
+    var autoHealLabels:Array<String> = ["Aus", "Langsam (0.03)", "Normal (0.05)", "Schnell (0.08)"];
+    var autoHealValues:Array<Float> = [0.0, 0.03, 0.05, 0.08];
+    var autoHealColors:Array<Int> = [0xFF00F0FF, 0xFFFFD700, 0xFF39FF14, 0xFF39FF14];
+    var autoHealIndex:Int = 0;
+
+    var charSizeValues:Array<Float> = [1.0, 0.5, 1.4];
+    var charSizeLabels:Array<String> = ["Normal", "Mini 0.5x", "Riese 1.4x"];
+    var charSizeIndex:Int = 0;
+    var origBfScaleX:Float = 1.0;
+    var origBfScaleY:Float = 1.0;
+    var origBfHeight:Float = 400.0;
+    var origDadScaleX:Float = 1.0;
+    var origDadScaleY:Float = 1.0;
+    var origDadHeight:Float = 400.0;
+    var appliedBfOffsetY:Float = 0.0;
+    var appliedDadOffsetY:Float = 0.0;
+
+    var themes:Array<Dynamic> = [
+        { name: "Neon-Cyan", primary: 0xFF00F0FF, secondary: 0xFF9D4EDD, lineR: 0xFFB026FF, tabBg: 0xFF1F355E, selBg: 0xFF1B2A4A },
+        { name: "Blut-Rot",  primary: 0xFFFF2A4B, secondary: 0xFF990F2B, lineR: 0xFFFF6B35, tabBg: 0xFF4A1421, selBg: 0xFF3D101B },
+        { name: "Gift-Grün", primary: 0xFF39FF14, secondary: 0xFF00A859, lineR: 0xFF00F5D4, tabBg: 0xFF123D22, selBg: 0xFF0F331C },
+        { name: "Gold",      primary: 0xFFFFD700, secondary: 0xFFD97706, lineR: 0xFFFF9E00, tabBg: 0xFF45330D, selBg: 0xFF38290A }
+    ];
+    var themeIndex:Int = 0;
+
+    var hitsoundLabels:Array<String> = ["Aus", "Klick", "Bestätigen"];
+    var hitsoundIndex:Int = 0;
+
+    var presetLabels:Array<String> = ["Keine", "Chill & Score", "Hardcore Boss", "Chaos Modchart"];
+    var presetIndex:Int = 0;
+
+    var camZoomLabels:Array<String> = ["Standard", "Weit 0.55x", "Sehr Weit 0.4x", "Nah 1.25x"];
+    var camZoomValues:Array<Dynamic> = [null, 0.55, 0.4, 1.25];
+    var camZoomPresetIndex:Int = 0;
+    var origStageZoom:Float = 1.0;
+
+    var comboBoostLabels:Array<String> = ["Aus", "+100 Combo", "+500 Combo", "+999 Combo"];
+    var comboBoostValues:Array<Int> = [0, 100, 500, 999];
+    var comboBoostIndex:Int = 0;
+
+    // Dauerhaft gespeicherte [AN/AUS]-Schalter
+    var cheats:Dynamic = {
+        godMode: false, botplay: false, scoreBot: false, alwaysSick: false, fcChallenge: false,
+        randomizer: false, stealthNotes: false, hideOppStrums: false, mirrorMode: false,
+        waveStrums: false, tornadoStrums: false, bassShake: false, middleScroll: false,
+        dodgeBoss: false, lifeSteal: false, partyStrobe: false,
+        rainbowArrows: false, liveStats: false, lockCam: false, hideHud: false,
+        hypnoPendulum: false, inkSabotage: false, indieBlade: false, iceFreeze: false,
+        liveScrollFlip: false, camTilt: false, headstand180: false, playOpponent: false,
+        msOffsetDisplay: false
+    };
+
+    // Pausen- & Laufzeitvariablen
+    var savedMayPause:Bool = true;
+    var savedCameraZoomRate:Float = 4.0;
+    var pausedDuringCountdown:Bool = false;
+    var pausedSongPos:Float = 0.0;
+    var savedMouseVisible:Bool = false;
+    var lockedCamZoom:Float = 1.0;
+
+    var oppHealthBefore:Dynamic = null;
+    var oppDrainProtected:Bool = false;
+    var bassShakeIntensity:Float = 0.0;
+    var pgjpSpecialAnim:Bool = false;
+    var copilotStrumApplied:Bool = false; // true = wir haben isPlayer auf false gesetzt
+    var copilotHitting:Bool = false;      // true = der laufende NoteHit kommt vom Copilot
+
+    // Randomizer-Laufzeitdaten
+    var lastRandTime:Float = -999999.0;
+    var usedRandLanes:Array<Bool> = [false, false, false, false];
+    var randNoteRefs:Array<Dynamic> = [];
+    var randOrigDirs:Array<Int> = [];
+    var randNewDirs:Array<Int> = [];
+
+    // Boss-Mechaniken
+    var dodgeActive:Bool = false;
+    var dodgeTimer:Float = 0.0;
+    var hypnoCyclePrompted:Bool = false;
+    var hypnoPressedInCycle:Bool = false;
+    var hypnoVeilAlpha:Float = 0.0;
+    var indieActive:Bool = false;
+    var indieTimer:Float = 0.0;
+    var iceActive:Bool = false;
+    var frozenLane:Int = 0;
+    var iceHitsLeft:Int = 0;
+    var laneLabelsDE:Array<String> = ["LINKS", "RUNTER", "HOCH", "RECHTS"];
+
+    var origDownScroll:Bool = false;
+    var flippedDownScroll:Bool = false;
+    var lastPlayOpponentState:Bool = false;
+
+    var strobeColors:Array<Int> = [0xFF00F0FF, 0xFFFF2E93, 0xFF39FF14, 0xFFFFD700, 0xFFB026FF];
+    var strobeIndex:Int = 0;
+    var rainbowPalette:Array<Int> = [];
+    var rainbowTimer:Float = 0.0;
+    var fpsFrames:Int = 0;
+    var fpsTimer:Float = 0.0;
+    var currentFps:Int = 60;
+
+    // Originale StrumLine-, HUD- & Dirty-Flags
+    var strumsCaptured:Bool = false;
+    var origPlayerX:Array<Float> = [];
+    var origPlayerY:Array<Float> = [];
+    var origPlayerAlpha:Array<Float> = [];
+    var origOppX:Array<Float> = [];
+    var origOppY:Array<Float> = [];
+    var origOppAlpha:Array<Float> = [];
+    var strumPosDirty:Bool = false;
+    var oppHiddenDirty:Bool = false;
+    var stealthDirty:Bool = false;
+    var rainbowDirty:Bool = false;
+    var scrollFlipDirty:Bool = false;
+
+    var origHudVis:Dynamic = {
+        healthBarBG: true,
+        healthBar: true,
+        iconP1: true,
+        iconP2: true,
+        scoreText: true
+    };
+
+    // Timer-Referenzen
+    var tmrRestorePause:FlxTimer = null;
+    var tmrResetLabel:FlxTimer = null;
+    var tmrPresetLabel:FlxTimer = null;
+    var tmrChaosLabel:FlxTimer = null;
+    var tmrSkipFwdLabel:FlxTimer = null;
+    var tmrSkipBackLabel:FlxTimer = null;
+    var tmrHideDodge:FlxTimer = null;
+    var tmrHideIndie:FlxTimer = null;
+    var mousePt:FlxPoint = null;
+
+    // ------------------------------------------------------------------------
+    //  8 Klassen / Tabs (Navigation via Q / E oder Mausklick)
+    // ------------------------------------------------------------------------
+    var tabs:Array<Dynamic> = [
+        { title: "GAMEPLAY", items: [
+            { id: "godMode",     label: "Gott-Modus",                  kind: "toggle" },
+            { id: "botplay",     label: "Normales Botplay",            kind: "toggle" },
+            { id: "scoreBot",    label: "Auto-Copilot (+ Score)",      kind: "toggle" },
+            { id: "botAcc",      label: "Auto-Copilot Genauigkeit",    kind: "choice" },
+            { id: "alwaysSick",  label: "Immer \"Sick!\" treffen",     kind: "toggle" },
+            { id: "fcChallenge", label: "FC-Challenge (1 Miss = Tod)", kind: "toggle" },
+            { id: "oppDrain",    label: "Gegner-Health-Drain",         kind: "choice" },
+            { id: "minHp",       label: "Min HP Level",                kind: "choice" },
+            { id: "autoHeal",    label: "Auto-Heal",                   kind: "choice" },
+            { id: "restartNow",  label: "Song sofort neu starten",     kind: "action" }
+        ]},
+        { title: "PFEILE", items: [
+            { id: "playback",      label: "Song-Geschwindigkeit",        kind: "choice" },
+            { id: "arrowSpeed",    label: "Pfeil-Geschwindigkeit",       kind: "choice" },
+            { id: "randomizer",    label: "Zufalls-Pfeile (Randomizer)", kind: "toggle" },
+            { id: "stealthNotes",  label: "Geister-Noten (Stealth)",     kind: "toggle" },
+            { id: "hideOppStrums", label: "Gegner-Pfeile ausblenden",    kind: "toggle" },
+            { id: "mirrorMode",    label: "Spiegel-Modus (Mirror)",      kind: "toggle" }
+        ]},
+        { title: "MODCHARTS", items: [
+            { id: "waveStrums",    label: "Tanzende Pfeile (Wave)",      kind: "toggle" },
+            { id: "tornadoStrums", label: "Wirbelsturm-Pfeile (Tornado)",kind: "toggle" },
+            { id: "bassShake",     label: "Erdbeben-Pfeile (Bass Shake)",kind: "toggle" },
+            { id: "middleScroll",  label: "Middlescroll erzwingen",      kind: "toggle" }
+        ]},
+        { title: "KAMPF / FUN", items: [
+            { id: "dodgeBoss",   label: "Boss-Ausweich-Angriff (SPACE)", kind: "toggle" },
+            { id: "lifeSteal",   label: "Vampir-Heilung (Life Steal)",   kind: "toggle" },
+            { id: "partyStrobe", label: "Party-Stroboskop (Beat Flash)", kind: "toggle" },
+            { id: "charSize",    label: "Charakter-Größe",               kind: "choice" }
+        ]},
+        { title: "OPTIK", items: [
+            { id: "quickPreset",   label: "Schnell-Presets",             kind: "choice" },
+            { id: "menuTheme",     label: "Menü-Farbtheme",              kind: "choice" },
+            { id: "hitsound",      label: "Tasten-Hitsound",             kind: "choice" },
+            { id: "rainbowArrows", label: "Regenbogen-Pfeile",           kind: "toggle" },
+            { id: "liveStats",     label: "Live-Stats HUD",              kind: "toggle" },
+            { id: "lockCam",       label: "Kamera-Zoom / Shake sperren", kind: "toggle" },
+            { id: "hideHud",       label: "HUD ausblenden",              kind: "toggle" },
+            { id: "skip10",        label: "Song +10 Sek. vorspulen",     kind: "action" },
+            { id: "rewind10",      label: "Song -10 Sek. zurückspulen",  kind: "action" },
+            { id: "winSong",       label: "Song sofort gewinnen",        kind: "action" },
+            { id: "resetAll",      label: "Alle Settings zurücksetzen",  kind: "action" }
+        ]},
+        { title: "BOSSES", items: [
+            { id: "hypnoPendulum", label: "Hypno-Pendel (SPACE im Takt)",        kind: "toggle" },
+            { id: "inkSabotage",   label: "Tinten-Sabotage (Impostor/Bendy)",    kind: "toggle" },
+            { id: "indieBlade",    label: "Indie-Cross Klingen-Angriff (SHIFT)", kind: "toggle" },
+            { id: "iceFreeze",     label: "Taste Vereisen (Mash to Break)",      kind: "toggle" }
+        ]},
+        { title: "CHAOS / CAM", items: [
+            { id: "liveScrollFlip", label: "Live Scroll-Flip (Up/Down)",          kind: "toggle" },
+            { id: "camTilt",        label: "Kamera-Schaukeln (Cam Tilt)",         kind: "toggle" },
+            { id: "headstand180",   label: "180°-Kopfstand-Modus",                kind: "toggle" },
+            { id: "playOpponent",   label: "Gegner-Seite spielen (Play Opponent)",kind: "toggle" }
+        ]},
+        { title: "SANDBOX", items: [
+            { id: "msOffsetDisplay", label: "Millisekunden-Offset-Anzeige (ms)", kind: "toggle" },
+            { id: "camZoomPreset",   label: "Kamera-Zoom-Regler",                kind: "choice" },
+            { id: "comboBoost",      label: "Start-Combo Boost",                 kind: "choice" },
+            { id: "multiModChaos",   label: "Multi-Mod Chaos-Preset",            kind: "action" }
+        ]}
+    ];
+
+    // UI-Element-Container
+    var uiElements:Array<Dynamic> = [];
+    var mmGlowOuter:FlxSprite = null;
+    var mmBorderCyan:FlxSprite = null;
+    var mmBg:FlxSprite = null;
+    var mmHeaderBg:FlxSprite = null;
+    var mmHeaderAccent:FlxSprite = null;
+    var mmHeaderLineL:FlxSprite = null;
+    var mmHeaderLineR:FlxSprite = null;
+    var mmTabBg:Array<FlxSprite> = [];
+    var mmTabLine:Array<FlxSprite> = [];
+    var mmTabTxt:Array<FlxText> = [];
+    var mmSelBg:FlxSprite = null;
+    var mmSelBar:FlxSprite = null;
+    var mmFooterLine:FlxSprite = null;
+    var mmFooterBg:FlxSprite = null;
+    var mmTitle:FlxText = null;
+    var mmSubtitle:FlxText = null;
+    var mmBadge:FlxText = null;
+    var mmLabels:Array<FlxText> = [];
+    var mmVals:Array<FlxText> = [];
+    var mmFooterText:FlxText = null;
+    var mmWatermark:FlxText = null;
+
+    // Overlay-Sprites
+    var strobeFlash:FlxSprite = null;
+    var hypnoVeil:FlxSprite = null;
+    var inkSplats:Array<FlxSprite> = [];
+    var hypnoAnchor:FlxSprite = null;
+    var hypnoRod:FlxSprite = null;
+    var hypnoRing:FlxSprite = null;
+    var hypnoBob:FlxSprite = null;
+    var hypnoHint:FlxText = null;
+    var statsBorder:FlxSprite = null;
+    var statsBg:FlxSprite = null;
+    var statsTitle:FlxText = null;
+    var statsTxt:FlxText = null;
+    var msTxt:FlxText = null;
+    var dodgeBorder:FlxSprite = null;
+    var dodgeBg:FlxSprite = null;
+    var dodgeBarBg:FlxSprite = null;
+    var dodgeBar:FlxSprite = null;
+    var dodgeTxt:FlxText = null;
+    var dodgeSub:FlxText = null;
+    var indieBorder:FlxSprite = null;
+    var indieBg:FlxSprite = null;
+    var indieBlade:FlxSprite = null;
+    var indieBarBg:FlxSprite = null;
+    var indieBar:FlxSprite = null;
+    var indieTxt:FlxText = null;
+    var indieSub:FlxText = null;
+    var iceBox:FlxSprite = null;
+    var iceTxt:FlxText = null;
+    var iceBannerBg:FlxSprite = null;
+    var iceBannerTxt:FlxText = null;
+
+    // ========================================================================
+    //  Sichere Cheat-Zugriffsfunktionen (ohne Reflect)
+    // ========================================================================
+    function getCheat(id:String):Bool {
+        switch (id) {
+            case "godMode": return cheats.godMode == true;
+            case "botplay": return cheats.botplay == true;
+            case "scoreBot": return cheats.scoreBot == true;
+            case "alwaysSick": return cheats.alwaysSick == true;
+            case "fcChallenge": return cheats.fcChallenge == true;
+            case "randomizer": return cheats.randomizer == true;
+            case "stealthNotes": return cheats.stealthNotes == true;
+            case "hideOppStrums": return cheats.hideOppStrums == true;
+            case "mirrorMode": return cheats.mirrorMode == true;
+            case "waveStrums": return cheats.waveStrums == true;
+            case "tornadoStrums": return cheats.tornadoStrums == true;
+            case "bassShake": return cheats.bassShake == true;
+            case "middleScroll": return cheats.middleScroll == true;
+            case "dodgeBoss": return cheats.dodgeBoss == true;
+            case "lifeSteal": return cheats.lifeSteal == true;
+            case "partyStrobe": return cheats.partyStrobe == true;
+            case "rainbowArrows": return cheats.rainbowArrows == true;
+            case "liveStats": return cheats.liveStats == true;
+            case "lockCam": return cheats.lockCam == true;
+            case "hideHud": return cheats.hideHud == true;
+            case "hypnoPendulum": return cheats.hypnoPendulum == true;
+            case "inkSabotage": return cheats.inkSabotage == true;
+            case "indieBlade": return cheats.indieBlade == true;
+            case "iceFreeze": return cheats.iceFreeze == true;
+            case "liveScrollFlip": return cheats.liveScrollFlip == true;
+            case "camTilt": return cheats.camTilt == true;
+            case "headstand180": return cheats.headstand180 == true;
+            case "playOpponent": return cheats.playOpponent == true;
+            case "msOffsetDisplay": return cheats.msOffsetDisplay == true;
+            default: return false;
+        }
+    }
+
+    function setCheat(id:String, val:Bool):Void {
+        switch (id) {
+            case "godMode": cheats.godMode = val;
+            case "botplay": cheats.botplay = val;
+            case "scoreBot": cheats.scoreBot = val;
+            case "alwaysSick": cheats.alwaysSick = val;
+            case "fcChallenge": cheats.fcChallenge = val;
+            case "randomizer": cheats.randomizer = val;
+            case "stealthNotes": cheats.stealthNotes = val;
+            case "hideOppStrums": cheats.hideOppStrums = val;
+            case "mirrorMode": cheats.mirrorMode = val;
+            case "waveStrums": cheats.waveStrums = val;
+            case "tornadoStrums": cheats.tornadoStrums = val;
+            case "bassShake": cheats.bassShake = val;
+            case "middleScroll": cheats.middleScroll = val;
+            case "dodgeBoss": cheats.dodgeBoss = val;
+            case "lifeSteal": cheats.lifeSteal = val;
+            case "partyStrobe": cheats.partyStrobe = val;
+            case "rainbowArrows": cheats.rainbowArrows = val;
+            case "liveStats": cheats.liveStats = val;
+            case "lockCam": cheats.lockCam = val;
+            case "hideHud": cheats.hideHud = val;
+            case "hypnoPendulum": cheats.hypnoPendulum = val;
+            case "inkSabotage": cheats.inkSabotage = val;
+            case "indieBlade": cheats.indieBlade = val;
+            case "iceFreeze": cheats.iceFreeze = val;
+            case "liveScrollFlip": cheats.liveScrollFlip = val;
+            case "camTilt": cheats.camTilt = val;
+            case "headstand180": cheats.headstand180 = val;
+            case "playOpponent": cheats.playOpponent = val;
+            case "msOffsetDisplay": cheats.msOffsetDisplay = val;
+        }
+    }
+
+    function resetAllCheats():Void {
+        cheats.godMode = false;
+        cheats.botplay = false;
+        cheats.scoreBot = false;
+        cheats.alwaysSick = false;
+        cheats.fcChallenge = false;
+        cheats.randomizer = false;
+        cheats.stealthNotes = false;
+        cheats.hideOppStrums = false;
+        cheats.mirrorMode = false;
+        cheats.waveStrums = false;
+        cheats.tornadoStrums = false;
+        cheats.bassShake = false;
+        cheats.middleScroll = false;
+        cheats.dodgeBoss = false;
+        cheats.lifeSteal = false;
+        cheats.partyStrobe = false;
+        cheats.rainbowArrows = false;
+        cheats.liveStats = false;
+        cheats.lockCam = false;
+        cheats.hideHud = false;
+        cheats.hypnoPendulum = false;
+        cheats.inkSabotage = false;
+        cheats.indieBlade = false;
+        cheats.iceFreeze = false;
+        cheats.liveScrollFlip = false;
+        cheats.camTilt = false;
+        cheats.headstand180 = false;
+        cheats.playOpponent = false;
+        cheats.msOffsetDisplay = false;
+    }
+
+    // ========================================================================
+    //  Save-Manager über funkin.save.Save (komplett try/catch-geschützt)
+    // ========================================================================
+    function savePersistentSettings():Void {
+        try {
+            if (Save.instance == null || Save.instance.modOptions == null) return;
+            var dataObj:Dynamic = {
+                godMode: cheats.godMode == true,
+                botplay: cheats.botplay == true,
+                scoreBot: cheats.scoreBot == true,
+                alwaysSick: cheats.alwaysSick == true,
+                fcChallenge: cheats.fcChallenge == true,
+                randomizer: cheats.randomizer == true,
+                stealthNotes: cheats.stealthNotes == true,
+                hideOppStrums: cheats.hideOppStrums == true,
+                mirrorMode: cheats.mirrorMode == true,
+                waveStrums: cheats.waveStrums == true,
+                tornadoStrums: cheats.tornadoStrums == true,
+                bassShake: cheats.bassShake == true,
+                middleScroll: cheats.middleScroll == true,
+                dodgeBoss: cheats.dodgeBoss == true,
+                lifeSteal: cheats.lifeSteal == true,
+                partyStrobe: cheats.partyStrobe == true,
+                rainbowArrows: cheats.rainbowArrows == true,
+                liveStats: cheats.liveStats == true,
+                lockCam: cheats.lockCam == true,
+                hideHud: cheats.hideHud == true,
+                hypnoPendulum: cheats.hypnoPendulum == true,
+                inkSabotage: cheats.inkSabotage == true,
+                indieBlade: cheats.indieBlade == true,
+                iceFreeze: cheats.iceFreeze == true,
+                liveScrollFlip: cheats.liveScrollFlip == true,
+                camTilt: cheats.camTilt == true,
+                headstand180: cheats.headstand180 == true,
+                playOpponent: cheats.playOpponent == true,
+                msOffsetDisplay: cheats.msOffsetDisplay == true,
+                botAccIndex: botAccIndex,
+                drainIndex: drainIndex,
+                minHpIndex: minHpIndex,
+                autoHealIndex: autoHealIndex,
+                charSizeIndex: charSizeIndex,
+                themeIndex: themeIndex,
+                hitsoundIndex: hitsoundIndex,
+                presetIndex: presetIndex,
+                camZoomPresetIndex: camZoomPresetIndex,
+                comboBoostIndex: comboBoostIndex
+            };
+            Save.instance.modOptions.set("pgjpModMenu", dataObj);
+            Save.instance.flush();
+        } catch (e:Dynamic) {
+            trace("Save skipped: " + e);
+        }
+    }
+
+    function loadPersistentSettings():Void {
+        try {
+            if (Save.instance == null || Save.instance.modOptions == null) return;
+            var dataObj:Dynamic = Save.instance.modOptions.get("pgjpModMenu");
+            if (dataObj == null) return;
+
+            cheats.godMode         = (dataObj.godMode == true);
+            cheats.botplay         = (dataObj.botplay == true);
+            cheats.scoreBot        = (dataObj.scoreBot == true);
+            cheats.alwaysSick      = (dataObj.alwaysSick == true);
+            cheats.fcChallenge     = (dataObj.fcChallenge == true);
+            cheats.randomizer      = (dataObj.randomizer == true);
+            cheats.stealthNotes    = (dataObj.stealthNotes == true);
+            cheats.hideOppStrums   = (dataObj.hideOppStrums == true);
+            cheats.mirrorMode      = (dataObj.mirrorMode == true);
+            cheats.waveStrums      = (dataObj.waveStrums == true);
+            cheats.tornadoStrums   = (dataObj.tornadoStrums == true);
+            cheats.bassShake       = (dataObj.bassShake == true);
+            cheats.middleScroll    = (dataObj.middleScroll == true);
+            cheats.dodgeBoss       = (dataObj.dodgeBoss == true);
+            cheats.lifeSteal       = (dataObj.lifeSteal == true);
+            cheats.partyStrobe     = (dataObj.partyStrobe == true);
+            cheats.rainbowArrows   = (dataObj.rainbowArrows == true);
+            cheats.liveStats       = (dataObj.liveStats == true);
+            cheats.lockCam         = (dataObj.lockCam == true);
+            cheats.hideHud         = (dataObj.hideHud == true);
+            cheats.hypnoPendulum   = (dataObj.hypnoPendulum == true);
+            cheats.inkSabotage     = (dataObj.inkSabotage == true);
+            cheats.indieBlade      = (dataObj.indieBlade == true);
+            cheats.iceFreeze       = (dataObj.iceFreeze == true);
+            cheats.liveScrollFlip  = (dataObj.liveScrollFlip == true);
+            cheats.camTilt         = (dataObj.camTilt == true);
+            cheats.headstand180    = (dataObj.headstand180 == true);
+            cheats.playOpponent    = (dataObj.playOpponent == true);
+            cheats.msOffsetDisplay = (dataObj.msOffsetDisplay == true);
+
+            botAccIndex        = clampIdx(dataObj.botAccIndex, 0, botAccLabels.length);
+            drainIndex         = clampIdx(dataObj.drainIndex, 1, drainLabels.length);
+            minHpIndex         = clampIdx(dataObj.minHpIndex, 0, minHpValues.length);
+            autoHealIndex      = clampIdx(dataObj.autoHealIndex, 0, autoHealValues.length);
+            charSizeIndex      = clampIdx(dataObj.charSizeIndex, 0, charSizeValues.length);
+            themeIndex         = clampIdx(dataObj.themeIndex, 0, themes.length);
+            hitsoundIndex      = clampIdx(dataObj.hitsoundIndex, 0, hitsoundLabels.length);
+            presetIndex        = clampIdx(dataObj.presetIndex, 0, presetLabels.length);
+            camZoomPresetIndex = clampIdx(dataObj.camZoomPresetIndex, 0, camZoomLabels.length);
+            comboBoostIndex    = clampIdx(dataObj.comboBoostIndex, 0, comboBoostValues.length);
+            if (cheats.scoreBot && cheats.botplay) cheats.botplay = false;
+        } catch (e:Dynamic) {
+            trace("Save skipped: " + e);
+        }
+    }
+
+    // ========================================================================
+    //  Allgemeine Hilfsfunktionen
+    // ========================================================================
+    function buildRainbowPalette():Void {
+        rainbowPalette = [];
+        for (i in 0...36) {
+            var h = (i / 36.0) * 6.0;
+            var s = Std.int(h);
+            var f = h - s;
+            var r = 1.0;
+            var g = 1.0;
+            var b = 1.0;
+            if (s == 0) { r = 1.0; g = f; b = 0.0; }
+            else if (s == 1) { r = 1.0 - f; g = 1.0; b = 0.0; }
+            else if (s == 2) { r = 0.0; g = 1.0; b = f; }
+            else if (s == 3) { r = 0.0; g = 1.0 - f; b = 1.0; }
+            else if (s == 4) { r = f; g = 0.0; b = 1.0; }
+            else { r = 1.0; g = 0.0; b = 1.0 - f; }
+            var ri = Std.int(r * 255);
+            var gi = Std.int(g * 255);
+            var bi = Std.int(b * 255);
+            rainbowPalette.push(0xFF000000 | (ri << 16) | (gi << 8) | bi);
+        }
+    }
+
+    function format2Dec(v:Float):String {
+        var neg = v < 0;
+        var av = Math.abs(v);
+        var whole = Std.int(av);
+        var frac = Math.round((av - whole) * 100);
+        if (frac >= 100) { whole += 1; frac -= 100; }
+        return (neg ? "-" : "") + whole + "." + (frac < 10 ? "0" + frac : "" + frac);
+    }
+
+    function pad2(n:Int):String {
+        return n < 10 ? "0" + n : "" + n;
+    }
+
+    function clampIdx(v:Dynamic, defVal:Int, maxLen:Int):Int {
+        if (v == null) return defVal;
+        var iv = Std.int(v);
+        if (iv < 0 || iv >= maxLen) return defVal;
+        return iv;
+    }
+
+    function playSfx(typeId:Int, vol:Float):Void {
+        var sName = "scrollMenu";
+        if (typeId == 1) sName = "confirmMenu";
+        else if (typeId == 2) sName = "cancelMenu";
+        try {
+            FunkinSound.playOnce(Paths.sound(sName), vol);
+        } catch (e:Dynamic) {}
+    }
+
+    function getBF():Dynamic {
+        var ps = PlayState.instance;
+        if (ps == null) return null;
+        try {
+            if (ps.currentStage != null) {
+                var c = ps.currentStage.getBoyfriend();
+                if (c != null) return c;
+            }
+        } catch (e:Dynamic) {}
+        try { return ps.boyfriend; } catch (e:Dynamic) {}
+        return null;
+    }
+
+    function getDad():Dynamic {
+        var ps = PlayState.instance;
+        if (ps == null) return null;
+        try {
+            if (ps.currentStage != null) {
+                var c = ps.currentStage.getDad();
+                if (c != null) return c;
+            }
+        } catch (e:Dynamic) {}
+        try { return ps.dad; } catch (e:Dynamic) {}
+        return null;
+    }
+
+    function getGF():Dynamic {
+        var ps = PlayState.instance;
+        if (ps == null) return null;
+        try {
+            if (ps.currentStage != null) {
+                var c = ps.currentStage.getGirlfriend();
+                if (c != null) return c;
+            }
+        } catch (e:Dynamic) {}
+        try { return ps.gf; } catch (e:Dynamic) {}
+        return null;
+    }
+
+    function getMaxHealth():Float {
+        var ps = PlayState.instance;
+        if (ps != null) {
+            try {
+                if (ps.maxHealth > 0) return ps.maxHealth;
+            } catch (e:Dynamic) {}
+        }
+        return 2.0;
+    }
+
+    function getMusicLengthMs():Float {
+        try {
+            if (FlxG.sound.music != null && FlxG.sound.music.length > 0) return FlxG.sound.music.length;
+        } catch (e:Dynamic) {}
+        return 0.0;
+    }
+
+    function isNoteLateOrMissed(n:Dynamic):Bool {
+        if (n == null) return true;
+        var res = false;
+        try { if (n.tooLate == true) res = true; } catch (e:Dynamic) {}
+        try { if (n.hasMissed == true) res = true; } catch (e:Dynamic) {}
+        return res;
+    }
+
+    function getStrumReceptors(sl:Strumline):Array<Dynamic> {
+        var res:Array<Dynamic> = [];
+        if (sl == null) return res;
+        try {
+            if (sl.strumlineNotes != null && sl.strumlineNotes.members != null) {
+                for (s in sl.strumlineNotes.members) {
+                    if (s != null) res.push(s);
+                }
+                if (res.length > 0) return res;
+            }
+        } catch (e:Dynamic) {}
+        try {
+            for (d in 0...4) {
+                var s = sl.getByDirection(d);
+                if (s != null) res.push(s);
+            }
+            if (res.length > 0) return res;
+        } catch (e:Dynamic) {}
+        try {
+            if (sl.members != null) {
+                for (m in sl.members) {
+                    if (m != null && Std.isOfType(m, StrumlineNote)) res.push(m);
+                }
+            }
+        } catch (e:Dynamic) {}
+        return res;
+    }
+
+    function getPlayerStrum(lane:Int):Dynamic {
+        var ps = PlayState.instance;
+        if (ps == null || ps.playerStrumline == null) return null;
+        var recs = getStrumReceptors(ps.playerStrumline);
+        if (lane >= 0 && lane < recs.length) return recs[lane];
+        return null;
+    }
+
+    function enforceMinHp():Void {
+        var ps = PlayState.instance;
+        if (ps == null) return;
+        var minHp = minHpValues[minHpIndex];
+        if (minHp > 0.0 && !cheats.godMode) {
+            if (ps.health < minHp) ps.health = minHp;
+        }
+    }
+
+    function captureOriginalStrums(onlyIfUnmodified:Bool):Void {
+        var ps = PlayState.instance;
+        if (ps == null) return;
+        if (onlyIfUnmodified && strumsCaptured && (strumPosDirty || oppHiddenDirty)) return;
+
+        var pRecs = getStrumReceptors(ps.playerStrumline);
+        var oRecs = getStrumReceptors(ps.opponentStrumline);
+        if (pRecs.length == 0 && oRecs.length == 0) return;
+
+        origPlayerX = [];
+        origPlayerY = [];
+        origPlayerAlpha = [];
+        for (i in 0...pRecs.length) {
+            var st = pRecs[i];
+            origPlayerX.push(st.x);
+            origPlayerY.push(ps.playerStrumline != null ? ps.playerStrumline.y : st.y);
+            origPlayerAlpha.push(st.alpha > 0.05 ? st.alpha : 1.0);
+        }
+
+        origOppX = [];
+        origOppY = [];
+        origOppAlpha = [];
+        for (i in 0...oRecs.length) {
+            var st = oRecs[i];
+            origOppX.push(st.x);
+            origOppY.push(ps.opponentStrumline != null ? ps.opponentStrumline.y : st.y);
+            origOppAlpha.push(st.alpha > 0.05 ? st.alpha : 1.0);
+        }
+        strumsCaptured = true;
+    }
+
+    // ========================================================================
+    //  Weekend-1 / Blazin' Animations-Mapping (Auto-Copilot)
+    // ========================================================================
+    function bfHasAnim(animName:String):Bool {
+        var bf = getBF();
+        if (bf == null) return false;
+        try {
+            return bf.hasAnimation(animName);
+        } catch (e:Dynamic) {
+            return false;
+        }
+    }
+
+    function getWeekend1CombatAnim(noteType:String):String {
+        if (noteType == null || noteType == "") return null;
+        if (noteType == "weekend-1-blockhigh" || noteType == "weekend-1-blocklow" || noteType == "weekend-1-block") return "block";
+        if (noteType == "weekend-1-dodgelow" || noteType == "weekend-1-dodgehigh" || noteType == "weekend-1-dodge") return "dodge";
+        if (noteType == "weekend-1-punchhigh" || noteType == "weekend-1-punchhighblocked" || noteType == "weekend-1-punchhighdodged") {
+            return FlxG.random.bool(50) ? "punchHigh1" : "punchHigh2";
+        }
+        if (noteType == "weekend-1-punchlow" || noteType == "weekend-1-punchlowdodged" || noteType == "weekend-1-punchlowblocked") {
+            return FlxG.random.bool(50) ? "punchLow1" : "punchLow2";
+        }
+        if (noteType == "weekend-1-hithigh") return "hitHigh";
+        if (noteType == "weekend-1-hitlow") return "hitLow";
+        if (noteType == "weekend-1-blockspin" || noteType == "weekend-1-punchhighspin" || noteType == "weekend-1-punchlowspin") return "hitSpin";
+        if (noteType == "weekend-1-fakeout") return "fakeout";
+        if (noteType == "weekend-1-taunt" || noteType == "weekend-1-tauntforce" || noteType == "weekend-1-cantaunt") return "taunt";
+        if (noteType == "weekend-1-picouppercutprep" || noteType == "weekend-1-darnelluppercutprep") return "uppercutPrep";
+        if (noteType == "weekend-1-picouppercut" || noteType == "weekend-1-darnelluppercut") return "uppercut";
+        if (noteType == "weekend-1-idle") return "idle";
+        return null;
+    }
+
+    function resolveWeekend1Anim(targetAnim:String):String {
+        if (bfHasAnim(targetAnim)) return targetAnim;
+        if (targetAnim == "punchHigh2" && bfHasAnim("punchHigh1")) return "punchHigh1";
+        if (targetAnim == "punchHigh1" && bfHasAnim("punchHigh2")) return "punchHigh2";
+        if (targetAnim == "punchLow2" && bfHasAnim("punchLow1")) return "punchLow1";
+        if (targetAnim == "punchLow1" && bfHasAnim("punchLow2")) return "punchLow2";
+        if (targetAnim == "hitSpin") {
+            if (bfHasAnim("blockSpin")) return "blockSpin";
+            if (bfHasAnim("blockspin")) return "blockspin";
+            if (bfHasAnim("block")) return "block";
+        }
+        if ((targetAnim == "hitHigh" || targetAnim == "hitLow") && bfHasAnim("hit")) return "hit";
+        if (targetAnim == "idle" && bfHasAnim("danceLeft")) return "danceLeft";
+        return null;
+    }
+
+    // ========================================================================
+    //  Audio- & Pausen-Synchronisation (Echte Pause für V-Slice)
+    // ========================================================================
+    function applyPlaybackRate():Void {
+        var ps = PlayState.instance;
+        var rate = playbackRates[playbackIndex];
+        try { if (ps != null) ps.playbackRate = rate; } catch (e:Dynamic) {}
+        try { if (FlxG.sound.music != null) FlxG.sound.music.pitch = rate; } catch (e:Dynamic) {}
+        try { if (ps != null && ps.vocals != null) ps.vocals.pitch = rate; } catch (e:Dynamic) {}
+    }
+
+    function setCharactersActive(isActive:Bool):Void {
+        var bf = getBF();
+        var dad = getDad();
+        var gf = getGF();
+        if (bf != null) bf.active = isActive;
+        if (dad != null) dad.active = isActive;
+        if (gf != null) gf.active = isActive;
+    }
+
+    function pauseAudioTracks():Void {
+        var ps = PlayState.instance;
+        try {
+            if (FlxG.sound.music != null) FlxG.sound.music.pause();
+        } catch (e:Dynamic) {}
+        try {
+            if (ps != null && ps.vocals != null) ps.vocals.pause();
+        } catch (e:Dynamic) {}
+    }
+
+    function resumeAudioTracksSynced(targetPos:Float):Void {
+        var ps = PlayState.instance;
+        var safePos = Math.max(0.0, targetPos);
+        try { Conductor.instance.update(safePos, false); } catch (e:Dynamic) {}
+
+        try {
+            if (FlxG.sound.music != null) {
+                FlxG.sound.music.time = safePos;
+                FlxG.sound.music.resume();
+            }
+        } catch (e:Dynamic) {
+            try {
+                if (FlxG.sound.music != null) FlxG.sound.music.play(false, safePos);
+            } catch (e2:Dynamic) {}
+        }
+
+        try {
+            if (ps != null && ps.vocals != null) {
+                ps.vocals.time = safePos;
+                ps.vocals.resume();
+            }
+        } catch (e:Dynamic) {
+            try {
+                if (ps != null && ps.vocals != null) ps.vocals.play();
+            } catch (e2:Dynamic) {}
+        }
+
+        if (playbackModified) applyPlaybackRate();
+    }
+
+    // ========================================================================
+    //  Boss- & Effekt-Overlays
+    // ========================================================================
+    function setHypnoVisible(vis:Bool):Void {
+        if (hypnoVeil == null) return;
+        hypnoVeil.visible = vis;
+        hypnoAnchor.visible = vis;
+        hypnoRod.visible = vis;
+        hypnoRing.visible = vis;
+        hypnoBob.visible = vis;
+        hypnoHint.visible = vis;
+        if (!vis) {
+            hypnoCyclePrompted = false;
+            hypnoPressedInCycle = false;
+            hypnoVeilAlpha = 0.0;
+            hypnoVeil.alpha = 0.0;
+        } else {
+            hypnoHint.text = "PENDEL: DRÜCKE [SPACE] ALLE 4 BEATS!";
+            hypnoHint.color = 0xFFE9D5FF;
+        }
+    }
+
+    function hideInkSplatters():Void {
+        for (spr in inkSplats) {
+            if (spr == null) continue;
+            FlxTween.cancelTweensOf(spr);
+            spr.alpha = 0.0;
+            spr.visible = false;
+        }
+    }
+
+    function triggerInkSabotage():Void {
+        var inkY = flippedDownScroll ? [520, 565, 540, 580, 530] : [25, 65, 40, 75, 35];
+        var inkX = [390, 520, 650, 770, 880];
+        for (k in 0...5) {
+            if (k >= inkSplats.length) break;
+            var spr = inkSplats[k];
+            FlxTween.cancelTweensOf(spr);
+            spr.x = inkX[k] + FlxG.random.int(-20, 20);
+            spr.y = inkY[k] + FlxG.random.int(-15, 15);
+            spr.angle = FlxG.random.int(-25, 25);
+            spr.alpha = 0.92;
+            spr.visible = true;
+            FlxTween.tween(spr, { alpha: 0.0 }, 2.5, {
+                ease: FlxEase.quadIn,
+                onComplete: function(_) {
+                    if (spr.alpha <= 0.01) spr.visible = false;
+                }
+            });
+        }
+        playSfx(2, 0.45);
+    }
+
+    function setDodgeVisible(vis:Bool):Void {
+        if (dodgeBorder == null) return;
+        dodgeBorder.visible = vis;
+        dodgeBg.visible = vis;
+        dodgeBarBg.visible = vis;
+        dodgeBar.visible = vis;
+        dodgeTxt.visible = vis;
+        dodgeSub.visible = vis;
+    }
+
+    function hideDodgeWarning():Void {
+        dodgeActive = false;
+        dodgeTimer = 0.0;
+        setDodgeVisible(false);
+    }
+
+    function showDodgeWarning():Void {
+        if (dodgeBorder == null) return;
+        dodgeActive = true;
+        dodgeTimer = 0.80;
+        dodgeBorder.color = 0xFFFF1E38;
+        dodgeBar.color = 0xFFFF2A4B;
+        dodgeBar.scale.x = 1.0;
+        dodgeTxt.text = "[ ! ] ACHTUNG: DRÜCKE [SPACE] ! [ ! ]";
+        dodgeTxt.color = 0xFFFFFFFF;
+        dodgeSub.text = "BOSS-ANGRIFF! RECHTZEITIG AUSWEICHEN!";
+        dodgeSub.color = 0xFFFF99AA;
+        setDodgeVisible(true);
+        playSfx(2, 0.65);
+    }
+
+    function setIndieVisible(vis:Bool):Void {
+        if (indieBorder == null) return;
+        indieBorder.visible = vis;
+        indieBg.visible = vis;
+        indieBlade.visible = vis;
+        indieBarBg.visible = vis;
+        indieBar.visible = vis;
+        indieTxt.visible = vis;
+        indieSub.visible = vis;
+    }
+
+    function hideIndieWarning():Void {
+        indieActive = false;
+        indieTimer = 0.0;
+        setIndieVisible(false);
+    }
+
+    function showIndieWarning():Void {
+        if (indieBorder == null) return;
+        indieActive = true;
+        indieTimer = 0.85;
+        indieBorder.color = 0xFFFF8C00;
+        indieBar.color = 0xFFFFA500;
+        indieBar.scale.x = 1.0;
+        indieTxt.text = "KLINGEN-ANGRIFF!";
+        indieTxt.color = 0xFFFFD700;
+        indieSub.text = "DRÜCKE [SHIFT] ODER [SPACE]!";
+        indieSub.color = 0xFFFFFFFF;
+        setIndieVisible(true);
+        playSfx(0, 0.70);
+    }
+
+    function unfreezeIce():Void {
+        iceActive = false;
+        iceHitsLeft = 0;
+        if (iceBox != null) {
+            iceBox.visible = false;
+            iceTxt.visible = false;
+            iceBannerBg.visible = false;
+            iceBannerTxt.visible = false;
+        }
+        var st = getPlayerStrum(frozenLane);
+        if (st != null && !cheats.rainbowArrows) st.color = 0xFFFFFFFF;
+    }
+
+    function triggerIceFreeze():Void {
+        if (iceBox == null) return;
+        frozenLane = FlxG.random.int(0, 3);
+        iceActive = true;
+        iceHitsLeft = 4;
+        iceBox.visible = true;
+        iceTxt.visible = true;
+        iceBannerBg.visible = true;
+        iceBannerTxt.visible = true;
+        iceTxt.text = "4x";
+        var lName = frozenLane < laneLabelsDE.length ? laneLabelsDE[frozenLane] : ("TASTE " + (frozenLane + 1));
+        iceBannerTxt.text = "TASTE [" + lName + "] VEREIST! (4x HÄMMERN!)";
+        playSfx(2, 0.55);
+    }
+
+    // ========================================================================
+    //  Live-Effekte & Visuals anwenden
+    // ========================================================================
+    function applyMenuTheme():Void {
+        if (!isMenuAlive()) return;
+        var th = themes[themeIndex];
+        mmGlowOuter.color = th.secondary;
+        mmBorderCyan.color = th.primary;
+        mmHeaderAccent.color = th.primary;
+        mmHeaderLineL.color = th.primary;
+        mmHeaderLineR.color = th.lineR;
+        mmSelBg.color = th.selBg;
+        mmSelBar.color = th.primary;
+        mmTitle.color = th.primary;
+        mmSubtitle.color = th.lineR;
+        mmWatermark.color = th.primary;
+        statsBorder.color = th.primary;
+        statsTitle.color = th.primary;
+        if (isAlive(touchBtnBg)) touchBtnBg.color = th.primary;
+        if (isAlive(actionGlow)) actionGlow.color = th.primary;
+        if (isAlive(actionTxt)) actionTxt.color = th.primary;
+    }
+
+    function applyHudVisibility():Void {
+        var ps = PlayState.instance;
+        if (ps == null) return;
+        var show = !cheats.hideHud;
+        if (ps.healthBarBG != null) ps.healthBarBG.visible = show && origHudVis.healthBarBG;
+        if (ps.healthBar != null) ps.healthBar.visible = show && origHudVis.healthBar;
+        if (ps.iconP1 != null) ps.iconP1.visible = show && origHudVis.iconP1;
+        if (ps.iconP2 != null) ps.iconP2.visible = show && origHudVis.iconP2;
+        if (ps.scoreText != null) ps.scoreText.visible = show && origHudVis.scoreText;
+    }
+
+    function applyLiveStatsVisibility():Void {
+        if (statsBorder == null) return;
+        var v = cheats.liveStats;
+        statsBorder.visible = v;
+        statsBg.visible = v;
+        statsTitle.visible = v;
+        statsTxt.visible = v;
+    }
+
+    function applyCharacterSize():Void {
+        var mult = charSizeValues[charSizeIndex];
+        var bf = getBF();
+        var dad = getDad();
+        if (bf != null) {
+            bf.scale.set(origBfScaleX * mult, origBfScaleY * mult);
+            var off = (origBfHeight * 0.5) * (1.0 - mult);
+            bf.y = (bf.y - appliedBfOffsetY) + off;
+            appliedBfOffsetY = off;
+        }
+        if (dad != null) {
+            dad.scale.set(origDadScaleX * mult, origDadScaleY * mult);
+            var offD = (origDadHeight * 0.5) * (1.0 - mult);
+            dad.y = (dad.y - appliedDadOffsetY) + offD;
+            appliedDadOffsetY = offD;
+        }
+    }
+
+    function applyCamZoomPreset():Void {
+        var ps = PlayState.instance;
+        if (ps == null) return;
+        var z = camZoomValues[camZoomPresetIndex];
+        if (z == null) z = origStageZoom;
+        try { ps.stageZoom = z; } catch (e:Dynamic) {}
+        try { ps.currentCameraZoom = z; } catch (e:Dynamic) {}
+        if (cheats.lockCam) {
+            lockedCamZoom = z;
+            if (ps.camGame != null) ps.camGame.zoom = z;
+        } else if (menuOpen) {
+            if (ps.camGame != null) ps.camGame.zoom = z;
+        }
+    }
+
+    function getBaseStrumX(isPlayerSide:Bool, d:Int):Float {
+        var col = cheats.mirrorMode ? (3 - d) : d;
+        var spacing = 112.0;
+
+        if (isPlayerSide) {
+            if (cheats.middleScroll) {
+                var startX = (FlxG.width * 0.5) - ((4 * spacing) * 0.5);
+                return startX + (col * spacing);
+            }
+            if (cheats.playOpponent) {
+                if (col < origOppX.length) return origOppX[col];
+                return 48.0 + (col * spacing);
+            }
+            if (col < origPlayerX.length) return origPlayerX[col];
+            return 732.0 + (col * spacing);
+        } else {
+            if (cheats.playOpponent) {
+                if (col < origPlayerX.length) return origPlayerX[col];
+                return 732.0 + (col * spacing);
+            }
+            if (col < origOppX.length) return origOppX[col];
+            return 48.0 + (col * spacing);
+        }
+    }
+
+    function getBaseStrumY(isPlayerSide:Bool, d:Int):Float {
+        var ps = PlayState.instance;
+        if (cheats.liveScrollFlip) {
+            return flippedDownScroll ? (FlxG.height - 150.0) : 40.0;
+        }
+        if (isPlayerSide) {
+            if (d < origPlayerY.length) return origPlayerY[d];
+            return ps != null && ps.playerStrumline != null ? ps.playerStrumline.y : 40.0;
+        } else {
+            if (d < origOppY.length) return origOppY[d];
+            return ps != null && ps.opponentStrumline != null ? ps.opponentStrumline.y : 40.0;
+        }
+    }
+
+    function syncBotPlayState():Void {
+        var ps = PlayState.instance;
+        if (ps == null) return;
+        try { ps.isBotPlayMode = (cheats.botplay == true); } catch (e:Dynamic) {}
+        updateCopilotStrum();
+    }
+
+    // ========================================================================
+    //  Auto-Copilot (+ Score) - V-Slice 0.8.4
+    //  WICHTIG: heldKeys niemals beschreiben (Array<Array<Int>> -> Absturz)
+    // ========================================================================
+    function isCopilotActive():Bool {
+        var ps = PlayState.instance;
+        if (ps == null || !cheats.scoreBot || cheats.botplay || endingSongFlag) return false;
+        return !ps.startingSong && Conductor.instance.songPosition > 250;
+    }
+
+    function setCopilotStrum(active:Bool):Void {
+        if (active == copilotStrumApplied) return;
+        var ps = PlayState.instance;
+        if (ps == null || ps.playerStrumline == null) {
+            copilotStrumApplied = false;
+            return;
+        }
+        var sl = ps.playerStrumline;
+
+        // Beim Abschalten: laufende Hold-Notes nicht als "losgelassen" bestrafen
+        if (!active && sl.holdNotes != null && sl.holdNotes.members != null) {
+            for (h in sl.holdNotes.members) {
+                if (h != null && h.alive && h.hitNote && !h.missedNote) h.handledMiss = true;
+            }
+        }
+
+        sl.isPlayer = !active;
+        // Auch die Empfänger-Pfeile, sonst bleiben sie dauerhaft leuchtend
+        for (r in getStrumReceptors(sl)) {
+            r.isPlayer = !active;
+            if (!active) r.playStatic();
+        }
+        copilotStrumApplied = active;
+    }
+
+    function updateCopilotStrum():Void {
+        try {
+            setCopilotStrum(isCopilotActive());
+        } catch (e:Dynamic) {
+            trace("Auto-Copilot strum skipped: " + e);
+        }
+    }
+
+    function runCopilot():Void {
+        var ps = PlayState.instance;
+        if (ps == null || ps.isInCutscene || !isCopilotActive()) return;
+        var sl = ps.playerStrumline;
+        if (sl == null || sl.notes == null || sl.notes.members == null) return;
+
+        var songPos = Conductor.instance.songPosition;
+        var notesCopy = sl.notes.members.copy();
+        for (note in notesCopy) {
+            if (note == null || !note.alive || note.hasBeenHit || note.hasMissed || note.noteData == null) continue;
+            if (note.strumTime > songPos) continue;
+            copilotHitNote(note);
+        }
+    }
+
+    function copilotHitNote(note:Dynamic):Void {
+        var ps = PlayState.instance;
+
+        // NOTE_HIT wie das Spiel selbst melden: Charaktere, Song-/Noten-Skripte und onNoteHit reagieren
+        var canceled = false;
+        copilotHitting = true;
+        try {
+            var hitEvent = new HitNoteScriptEvent(note, 0.0, 0, "sick", false, Highscore.tallies.combo + 1, 0.0, true);
+            ps.dispatchEvent(hitEvent);
+            canceled = hitEvent.eventCanceled;
+            if (!canceled && hitEvent.doesNotesplash) ps.playerStrumline.playNoteSplash(note.noteData.getDirection());
+        } catch (e:Dynamic) {
+            trace("Auto-Copilot event skipped: " + e);
+        }
+        copilotHitting = false;
+
+        if (canceled) {
+            note.hasBeenHit = true; // nicht jeden Frame erneut melden
+            return;
+        }
+
+        try {
+            ps.playerStrumline.hitNote(note); // startet auch die Hold-Note
+            if (note.holdNoteSprite != null) ps.playerStrumline.playNoteHoldCover(note.holdNoteSprite);
+            if (ps.vocals != null) ps.vocals.playerVolume = 1.0;
+        } catch (e:Dynamic) {
+            trace("Auto-Copilot hit skipped: " + e);
+        }
+    }
+
+    // Score, HP, Combo und Wertung für einen Copilot-Treffer
+    function awardCopilotHit(event:Dynamic):Void {
+        var ps = PlayState.instance;
+        if (ps == null || event.eventCanceled || !event.note.scoreable) return;
+
+        ps.songScore += 350;
+        var gain = 0.023;
+        if (cheats.lifeSteal) gain += 0.023;
+        ps.health = Math.min(getMaxHealth(), ps.health + gain);
+
+        Highscore.tallies.totalNotesHit += 1;
+        if (event.judgement == "good") Highscore.tallies.good += 1;
+        else if (event.judgement == "bad") Highscore.tallies.bad += 1;
+        else Highscore.tallies.sick += 1;
+        Highscore.tallies.combo += 1;
+        if (Highscore.tallies.combo > Highscore.tallies.maxCombo) Highscore.tallies.maxCombo = Highscore.tallies.combo;
+    }
+
+    function getOrComputeRandDir(n:Dynamic):Dynamic {
+        var idx = randNoteRefs.indexOf(n);
+        if (idx >= 0) {
+            return { orig: randOrigDirs[idx], rand: randNewDirs[idx] };
+        }
+        var origDir = n.direction % 4;
+        var newDir = origDir;
+
+        if (Math.abs(n.strumTime - lastRandTime) >= 5.0) {
+            lastRandTime = n.strumTime;
+            usedRandLanes = [false, false, false, false];
+        }
+        var pool:Array<Int> = [];
+        for (d in 0...4) {
+            if (!usedRandLanes[d]) pool.push(d);
+        }
+        if (pool.length == 0) pool = [0, 1, 2, 3];
+        newDir = pool[FlxG.random.int(0, pool.length - 1)];
+        usedRandLanes[newDir] = true;
+
+        randNoteRefs.push(n);
+        randOrigDirs.push(origDir);
+        randNewDirs.push(newDir);
+        return { orig: origDir, rand: newDir };
+    }
+
+    function applyRandomizerToNote(n:Dynamic, targetDir:Int, receptors:Array<Dynamic>):Void {
+        if (n == null || !n.alive) return;
+        try {
+            if ((n.direction % 4) != targetDir) {
+                n.direction = targetDir;
+                if (n.noteData != null) {
+                    var baseOffset = (n.noteData.data >= 4) ? 4 : 0;
+                    n.noteData.data = baseOffset + targetDir;
+                }
+                if (receptors != null && targetDir >= 0 && targetDir < receptors.length && receptors[targetDir] != null) {
+                    n.x = receptors[targetDir].x;
+                }
+                try { n.playNoteAnimation(targetDir); } catch (e:Dynamic) {}
+                try {
+                    if (n.holdNoteSprite != null && n.holdNoteSprite.alive) {
+                        n.holdNoteSprite.noteDirection = targetDir;
+                    }
+                } catch (e:Dynamic) {}
+            }
+        } catch (e:Dynamic) {}
+    }
+
+    function applyRandomizerState():Void {
+        var ps = PlayState.instance;
+        if (ps == null || ps.playerStrumline == null || ps.playerStrumline.notes == null) return;
+        var recs = getStrumReceptors(ps.playerStrumline);
+        var members = ps.playerStrumline.notes.members;
+        if (members == null) return;
+        var i = members.length - 1;
+        while (i >= 0) {
+            var n = members[i];
+            i--;
+            if (n == null || !n.alive || n.hasBeenHit || isNoteLateOrMissed(n)) continue;
+            var info = getOrComputeRandDir(n);
+            var targetDir = cheats.randomizer ? info.rand : info.orig;
+            applyRandomizerToNote(n, targetDir, recs);
+        }
+    }
+
+    function applyScrollFlipState():Void {
+        var ps = PlayState.instance;
+        if (ps == null) return;
+        if (ps.playerStrumline != null) {
+            try { ps.playerStrumline.isDownscroll = flippedDownScroll; } catch (e:Dynamic) {}
+            if (ps.playerStrumline.notes != null && ps.playerStrumline.notes.members != null) {
+                for (n in ps.playerStrumline.notes.members) {
+                    if (n != null && n.alive) n.flipY = flippedDownScroll;
+                }
+            }
+        }
+        if (ps.opponentStrumline != null) {
+            try { ps.opponentStrumline.isDownscroll = flippedDownScroll; } catch (e:Dynamic) {}
+            if (ps.opponentStrumline.notes != null && ps.opponentStrumline.notes.members != null) {
+                for (n in ps.opponentStrumline.notes.members) {
+                    if (n != null && n.alive) n.flipY = flippedDownScroll;
+                }
+            }
+        }
+    }
+
+    function applyStrumStates():Void {
+        var ps = PlayState.instance;
+        if (ps == null) return;
+
+        var posModActive = cheats.mirrorMode || cheats.middleScroll || cheats.playOpponent || cheats.waveStrums || cheats.tornadoStrums || cheats.bassShake || cheats.liveScrollFlip;
+        var hideOppActive = cheats.middleScroll || cheats.hideOppStrums;
+        var stealthActive = cheats.stealthNotes;
+        var rainbowActive = cheats.rainbowArrows;
+
+        var touchPos = posModActive || strumPosDirty;
+        var touchHide = hideOppActive || oppHiddenDirty;
+        var touchStealth = stealthActive || stealthDirty;
+        var touchRainbow = rainbowActive || rainbowDirty;
+
+        if (!touchPos && !touchHide && !touchStealth && !touchRainbow) return;
+
+        if (ps.playerStrumline != null) {
+            var pRecs = getStrumReceptors(ps.playerStrumline);
+            for (d in 0...pRecs.length) {
+                var st = pRecs[d];
+                if (st == null) continue;
+                if (touchPos) {
+                    st.x = getBaseStrumX(true, d);
+                    st.y = getBaseStrumY(true, d);
+                }
+                if (touchHide) {
+                    st.alpha = (d < origPlayerAlpha.length) ? origPlayerAlpha[d] : 1.0;
+                }
+                if (touchRainbow && !rainbowActive && !(iceActive && d == frozenLane)) {
+                    st.color = 0xFFFFFFFF;
+                }
+            }
+            if (ps.playerStrumline.notes != null && ps.playerStrumline.notes.members != null) {
+                for (n in ps.playerStrumline.notes.members) {
+                    if (n == null || !n.alive) continue;
+                    if (touchStealth && !stealthActive) n.alpha = 1.0;
+                    if (touchRainbow && !rainbowActive) n.color = 0xFFFFFFFF;
+                    if (touchPos && (n.direction % 4) < pRecs.length && pRecs[n.direction % 4] != null) {
+                        n.x = pRecs[n.direction % 4].x;
+                    }
+                }
+            }
+            if (ps.playerStrumline.holdNotes != null && ps.playerStrumline.holdNotes.members != null) {
+                for (h in ps.playerStrumline.holdNotes.members) {
+                    if (h == null || !h.alive) continue;
+                    if (touchStealth && !stealthActive) h.alpha = 0.6;
+                    if (touchRainbow && !rainbowActive) h.color = 0xFFFFFFFF;
+                }
+            }
+        }
+
+        if (ps.opponentStrumline != null) {
+            var oRecs = getStrumReceptors(ps.opponentStrumline);
+            for (d in 0...oRecs.length) {
+                var st = oRecs[d];
+                if (st == null) continue;
+                if (touchPos) {
+                    st.x = getBaseStrumX(false, d);
+                    st.y = getBaseStrumY(false, d);
+                }
+                if (touchHide) {
+                    st.alpha = hideOppActive ? 0.0 : ((d < origOppAlpha.length) ? origOppAlpha[d] : 1.0);
+                }
+                if (touchRainbow && !rainbowActive) {
+                    st.color = 0xFFFFFFFF;
+                }
+            }
+            if (ps.opponentStrumline.notes != null && ps.opponentStrumline.notes.members != null) {
+                for (n in ps.opponentStrumline.notes.members) {
+                    if (n == null || !n.alive) continue;
+                    if (touchHide) n.visible = !hideOppActive;
+                    if (touchRainbow && !rainbowActive) n.color = 0xFFFFFFFF;
+                    if (touchPos && (n.direction % 4) < oRecs.length && oRecs[n.direction % 4] != null) {
+                        n.x = oRecs[n.direction % 4].x;
+                    }
+                }
+            }
+            if (ps.opponentStrumline.holdNotes != null && ps.opponentStrumline.holdNotes.members != null) {
+                for (h in ps.opponentStrumline.holdNotes.members) {
+                    if (h == null || !h.alive) continue;
+                    if (touchHide) h.visible = !hideOppActive;
+                    if (touchRainbow && !rainbowActive) h.color = 0xFFFFFFFF;
+                }
+            }
+        }
+
+        strumPosDirty = posModActive;
+        oppHiddenDirty = hideOppActive;
+        stealthDirty = stealthActive;
+        rainbowDirty = rainbowActive;
+    }
+
+    function applyAllVisualStates():Void {
+        var ps = PlayState.instance;
+        if (ps == null) return;
+
+        syncBotPlayState();
+
+        if (cheats.godMode) {
+            ps.health = getMaxHealth();
+        } else {
+            enforceMinHp();
+        }
+
+        if (!cheats.dodgeBoss) hideDodgeWarning();
+        if (!cheats.indieBlade) hideIndieWarning();
+        if (!cheats.iceFreeze) unfreezeIce();
+        if (!cheats.inkSabotage) hideInkSplatters();
+        setHypnoVisible(cheats.hypnoPendulum);
+
+        if (!cheats.partyStrobe && strobeFlash != null) {
+            FlxTween.cancelTweensOf(strobeFlash);
+            strobeFlash.alpha = 0.0;
+            strobeFlash.visible = false;
+        }
+        if (!cheats.msOffsetDisplay && msTxt != null) {
+            FlxTween.cancelTweensOf(msTxt);
+            msTxt.visible = false;
+        }
+        if (cheats.liveScrollFlip) {
+            scrollFlipDirty = true;
+            applyScrollFlipState();
+        } else if (scrollFlipDirty) {
+            flippedDownScroll = origDownScroll;
+            applyScrollFlipState();
+            scrollFlipDirty = false;
+        }
+        if (!cheats.camTilt) {
+            if (ps.camGame != null) ps.camGame.angle = 0.0;
+            if (ps.camHUD != null) ps.camHUD.angle = cheats.headstand180 ? 180.0 : 0.0;
+        }
+
+        applyCamZoomPreset();
+        if (cheats.lockCam) {
+            lockedCamZoom = camZoomValues[camZoomPresetIndex] != null ? camZoomValues[camZoomPresetIndex] : origStageZoom;
+            if (!menuOpen) {
+                try { ps.cameraZoomRate = 0.0; } catch (e:Dynamic) {}
+            }
+            if (ps.camGame != null) {
+                ps.camGame.zoom = lockedCamZoom;
+                ps.camGame.shake(0, 0);
+            }
+            if (ps.camHUD != null) {
+                ps.camHUD.zoom = 1.0;
+                ps.camHUD.shake(0, 0);
+            }
+        } else if (!menuOpen) {
+            try { ps.cameraZoomRate = savedCameraZoomRate; } catch (e:Dynamic) {}
+        }
+
+        if (cheats.playOpponent != lastPlayOpponentState) {
+            lastPlayOpponentState = cheats.playOpponent;
+        }
+        applyRandomizerState();
+        applyHudVisibility();
+        applyLiveStatsVisibility();
+        applyCharacterSize();
+        applyStrumStates();
+        applyMenuTheme();
+    }
+
+    function applyQuickPreset(idx:Int):Void {
+        resetAllCheats();
+        botAccIndex = 0;
+        drainIndex = 1;
+        minHpIndex = 0;
+        autoHealIndex = 0;
+        charSizeIndex = 0;
+        themeIndex = 0;
+        camZoomPresetIndex = 0;
+        bassShakeIntensity = 0.0;
+        oppHealthBefore = null;
+        oppDrainProtected = false;
+
+        if (idx == 1) {
+            // Chill & Score
+            cheats.godMode = true;
+            cheats.scoreBot = true;
+            cheats.alwaysSick = true;
+            cheats.lifeSteal = true;
+            cheats.middleScroll = true;
+            cheats.rainbowArrows = true;
+            cheats.liveStats = true;
+            drainIndex = 0;
+        } else if (idx == 2) {
+            // Hardcore Boss
+            drainIndex = 4;
+            charSizeIndex = 2;
+            themeIndex = 1;
+            cheats.dodgeBoss = true;
+            cheats.indieBlade = true;
+            cheats.bassShake = true;
+            cheats.liveStats = true;
+        } else if (idx == 3) {
+            // Chaos Modchart
+            cheats.godMode = true;
+            cheats.randomizer = true;
+            cheats.waveStrums = true;
+            cheats.tornadoStrums = true;
+            cheats.bassShake = true;
+            cheats.partyStrobe = true;
+            cheats.rainbowArrows = true;
+            cheats.liveStats = true;
+            charSizeIndex = 1;
+            themeIndex = 2;
+        }
+        applyAllVisualStates();
+        savePersistentSettings();
+    }
+
+    function triggerMultiModChaosPreset():Void {
+        cheats.hypnoPendulum = true;
+        cheats.inkSabotage = true;
+        cheats.camTilt = true;
+        cheats.rainbowArrows = true;
+        hypnoCyclePrompted = false;
+        hypnoPressedInCycle = false;
+        hypnoVeilAlpha = 0.0;
+        applyAllVisualStates();
+        savePersistentSettings();
+    }
+
+    function showMsOffsetPopup(diffMs:Int):Void {
+        if (!cheats.msOffsetDisplay || msTxt == null) return;
+        FlxTween.cancelTweensOf(msTxt);
+        var txt = (diffMs >= 0) ? ("+" + diffMs + "ms") : (diffMs + "ms");
+        var absD = Math.abs(diffMs);
+        var col = (absD <= 25) ? 0xFF39FF14 : ((absD <= 60) ? 0xFF00F0FF : 0xFFFFD700);
+        msTxt.text = txt;
+        msTxt.color = col;
+        msTxt.alpha = 1.0;
+        msTxt.visible = true;
+        FlxTween.tween(msTxt, { alpha: 0.0 }, 0.70, {
+            ease: FlxEase.quadIn,
+            onComplete: function(_) {
+                if (msTxt != null && msTxt.alpha <= 0.01) msTxt.visible = false;
+            }
+        });
+    }
+
+    function seekSongByOffset(deltaMs:Float, isForward:Bool):Void {
+        var ps = PlayState.instance;
+        if (ps == null) return;
+        if (pausedDuringCountdown || ps.startingSong) {
+            playSfx(2, 0.45);
+            if (isForward) {
+                skipFwdFeedback = "[WARTE AUF GO!]";
+                if (tmrSkipFwdLabel != null) tmrSkipFwdLabel.cancel();
+                tmrSkipFwdLabel = new FlxTimer().start(0.9, function(_) {
+                    skipFwdFeedback = null;
+                    updateMenuDisplay();
+                });
+            } else {
+                skipBackFeedback = "[WARTE AUF GO!]";
+                if (tmrSkipBackLabel != null) tmrSkipBackLabel.cancel();
+                tmrSkipBackLabel = new FlxTimer().start(0.9, function(_) {
+                    skipBackFeedback = null;
+                    updateMenuDisplay();
+                });
+            }
+            return;
+        }
+
+        var curTime = Math.max(0.0, menuOpen ? pausedSongPos : Conductor.instance.songPosition);
+        var songLen = getMusicLengthMs();
+        var targetTime = Math.max(0.0, curTime + deltaMs);
+        if (songLen > 0 && targetTime >= songLen - 500) {
+            targetTime = Math.max(curTime, songLen - 500);
+        }
+
+        oppHealthBefore = null;
+        oppDrainProtected = false;
+        if (dodgeActive) hideDodgeWarning();
+        if (indieActive) hideIndieWarning();
+        if (iceActive) unfreezeIce();
+
+        var strumsToUpdate = [ps.playerStrumline, ps.opponentStrumline];
+        for (sl in strumsToUpdate) {
+            if (sl == null) continue;
+            if (sl.notes != null && sl.notes.members != null) {
+                if (isForward) {
+                    var toKill:Array<Dynamic> = [];
+                    var i = sl.notes.members.length - 1;
+                    while (i >= 0) {
+                        var n = sl.notes.members[i];
+                        i--;
+                        if (n != null && n.alive && n.strumTime < targetTime) toKill.push(n);
+                    }
+                    for (n in toKill) {
+                        try { n.hasBeenHit = true; } catch (e:Dynamic) {}
+                        try { n.handledMiss = true; } catch (e:Dynamic) {}
+                        try { sl.killNote(n); } catch (e:Dynamic) { try { n.kill(); } catch (e2:Dynamic) {} }
+                    }
+                } else {
+                    for (n in sl.notes.members) {
+                        if (n != null && n.strumTime >= targetTime) {
+                            try { n.hasMissed = false; } catch (e:Dynamic) {}
+                            try { n.handledMiss = false; } catch (e:Dynamic) {}
+                        }
+                    }
+                    try {
+                        if (sl.noteData != null) {
+                            var newIdx = 0;
+                            for (i in 0...sl.noteData.length) {
+                                if (sl.noteData[i].time < targetTime) newIdx = i + 1;
+                                else break;
+                            }
+                            sl.nextNoteIndex = newIdx;
+                        }
+                    } catch (e:Dynamic) {}
+                }
+            }
+            if (sl.holdNotes != null && sl.holdNotes.members != null && isForward) {
+                for (h in sl.holdNotes.members) {
+                    if (h != null && h.alive) {
+                        try {
+                            if ((h.strumTime + h.fullSustainLength) < targetTime) {
+                                h.hitNote = true;
+                                h.kill();
+                            }
+                        } catch (e:Dynamic) {}
+                    }
+                }
+            }
+        }
+
+        try { Conductor.instance.update(targetTime, false); } catch (e:Dynamic) {}
+        if (menuOpen) {
+            pausedSongPos = targetTime;
+            try { if (FlxG.sound.music != null) FlxG.sound.music.time = targetTime; } catch (e:Dynamic) {}
+            try { if (ps.vocals != null) ps.vocals.time = targetTime; } catch (e:Dynamic) {}
+            pauseAudioTracks();
+        } else {
+            resumeAudioTracksSynced(targetTime);
+        }
+
+        playSfx(1, 0.50);
+        if (isForward) {
+            skipFwdFeedback = "[+10 SEK!]";
+            if (tmrSkipFwdLabel != null) tmrSkipFwdLabel.cancel();
+            tmrSkipFwdLabel = new FlxTimer().start(0.8, function(_) {
+                skipFwdFeedback = null;
+                updateMenuDisplay();
+            });
+        } else {
+            skipBackFeedback = "[-10 SEK!]";
+            if (tmrSkipBackLabel != null) tmrSkipBackLabel.cancel();
+            tmrSkipBackLabel = new FlxTimer().start(0.8, function(_) {
+                skipBackFeedback = null;
+                updateMenuDisplay();
+            });
+        }
+    }
+
+    // ========================================================================
+    //  UI-Erstellungshelfer & Display-Update (alle auf menuCam!)
+    // ========================================================================
+    function makeOvSprite(x:Float, y:Float, w:Int, h:Int, color:Int, alpha:Float, vis:Bool):FlxSprite {
+        var spr = new FlxSprite(x, y).makeGraphic(w, h, color);
+        spr.scrollFactor.set(0, 0);
+        spr.cameras = [menuCam];
+        spr.alpha = alpha;
+        spr.visible = vis;
+        PlayState.instance.add(spr);
+        return spr;
+    }
+
+    function makeOvText(txt:String, w:Float, x:Float, y:Float, sz:Int, col:Int, bSz:Float, bCol:Int, align:String, vis:Bool):FlxText {
+        var t = new FlxText(x, y, w, txt, sz);
+        var fontPath:String = null;
+        try { fontPath = Paths.font("vcr.ttf"); } catch (e:Dynamic) { fontPath = null; }
+        t.setFormat(fontPath, sz, col, align);
+        t.borderSize = bSz;
+        t.borderColor = bCol;
+        if (PlayState.instance != null && PlayState.instance.scoreText != null) {
+            try { t.borderStyle = PlayState.instance.scoreText.borderStyle; } catch (e:Dynamic) {}
+        }
+        t.scrollFactor.set(0, 0);
+        t.cameras = [menuCam];
+        t.visible = vis;
+        PlayState.instance.add(t);
+        return t;
+    }
+
+    function createMenuSprite(x:Float, y:Float, w:Int, h:Int, color:Int, targetAlpha:Float):FlxSprite {
+        var spr = makeOvSprite(x, y, w, h, color, 0.0, false);
+        uiElements.push({ obj: spr, homeX: x, targetAlpha: targetAlpha });
+        return spr;
+    }
+
+    function createMenuText(txt:String, w:Float, x:Float, y:Float, sz:Int, col:Int, bSz:Float, bCol:Int, align:String, targetAlpha:Float):FlxText {
+        var t = makeOvText(txt, w, x, y, sz, col, bSz, bCol, align, false);
+        t.alpha = 0.0;
+        uiElements.push({ obj: t, homeX: x, targetAlpha: targetAlpha });
+        return t;
+    }
+
+    function updateMenuDisplay():Void {
+        if (!isMenuAlive()) return;
+        try {
+            var th = themes[themeIndex];
+
+            for (t in 0...tabs.length) {
+                if (t == activeTab) {
+                    mmTabBg[t].color = th.tabBg;
+                    mmTabLine[t].color = th.primary;
+                    mmTabTxt[t].color = 0xFFFFFFFF;
+                } else if (t == hoveredTab) {
+                    mmTabBg[t].color = 0xFF18233B;
+                    mmTabLine[t].color = th.lineR;
+                    mmTabTxt[t].color = 0xFFD2E0FA;
+                } else {
+                    mmTabBg[t].color = 0xFF0F1422;
+                    mmTabLine[t].color = 0xFF2B3960;
+                    mmTabTxt[t].color = 0xFF7F8EB2;
+                }
+            }
+
+            var currentItems:Array<Dynamic> = tabs[activeTab].items;
+            if (selectedIndex < 0) selectedIndex = 0;
+            if (selectedIndex >= currentItems.length) selectedIndex = currentItems.length - 1;
+
+            for (i in 0...maxRows) {
+                var lbl = mmLabels[i];
+                var val = mmVals[i];
+                if (i < currentItems.length) {
+                    var item = currentItems[i];
+                    lbl.text = item.label;
+                    lbl.color = (i == selectedIndex) ? 0xFFFFFFFF : 0xFFB8C4DB;
+
+                    if (item.kind == "toggle") {
+                        var on = getCheat(item.id);
+                        val.text = on ? "[AN]" : "[AUS]";
+                        val.color = on ? 0xFF39FF14 : 0xFFFF3B5C;
+                    } else if (item.id == "botAcc") {
+                        val.text = "< " + botAccLabels[botAccIndex] + " >";
+                        val.color = botAccColors[botAccIndex];
+                    } else if (item.id == "oppDrain") {
+                        val.text = "< " + drainLabels[drainIndex] + " >";
+                        val.color = drainColors[drainIndex];
+                    } else if (item.id == "minHp") {
+                        val.text = "< " + minHpLabels[minHpIndex] + " >";
+                        val.color = minHpColors[minHpIndex];
+                    } else if (item.id == "autoHeal") {
+                        val.text = "< " + autoHealLabels[autoHealIndex] + " >";
+                        val.color = autoHealColors[autoHealIndex];
+                    } else if (item.id == "playback") {
+                        val.text = "< " + playbackLabels[playbackIndex] + " >";
+                        val.color = (playbackRates[playbackIndex] == 1.0) ? 0xFF00F0FF : 0xFFFFD700;
+                    } else if (item.id == "arrowSpeed") {
+                        val.text = "< " + arrowSpeedLabels[arrowSpeedIndex] + " >";
+                        val.color = (arrowSpeedIndex == 0) ? 0xFF00F0FF : 0xFFFFD700;
+                    } else if (item.id == "charSize") {
+                        val.text = "< " + charSizeLabels[charSizeIndex] + " >";
+                        val.color = (charSizeIndex == 0) ? 0xFF00F0FF : 0xFFFFD700;
+                    } else if (item.id == "camZoomPreset") {
+                        val.text = "< " + camZoomLabels[camZoomPresetIndex] + " >";
+                        val.color = (camZoomPresetIndex == 0) ? 0xFF00F0FF : 0xFFFFD700;
+                    } else if (item.id == "comboBoost") {
+                        val.text = "< " + comboBoostLabels[comboBoostIndex] + " >";
+                        val.color = (comboBoostIndex == 0) ? 0xFF00F0FF : 0xFFFFD700;
+                    } else if (item.id == "quickPreset") {
+                        val.text = presetFeedbackActive ? "[AKTIVIERT!]" : ("< " + presetLabels[presetIndex] + " >");
+                        val.color = presetFeedbackActive ? 0xFF39FF14 : (presetIndex == 0 ? 0xFF00F0FF : 0xFFFFD700);
+                    } else if (item.id == "menuTheme") {
+                        val.text = "< " + th.name + " >";
+                        val.color = th.primary;
+                    } else if (item.id == "hitsound") {
+                        val.text = "< " + hitsoundLabels[hitsoundIndex] + " >";
+                        val.color = (hitsoundIndex == 0) ? 0xFF00F0FF : 0xFFFFD700;
+                    } else if (item.id == "skip10") {
+                        val.text = (skipFwdFeedback != null) ? skipFwdFeedback : "[AUSFÜHREN]";
+                        val.color = (skipFwdFeedback != null) ? (skipFwdFeedback == "[+10 SEK!]" ? 0xFF39FF14 : 0xFFFF3B5C) : 0xFFFFD700;
+                    } else if (item.id == "rewind10") {
+                        val.text = (skipBackFeedback != null) ? skipBackFeedback : "[AUSFÜHREN]";
+                        val.color = (skipBackFeedback != null) ? (skipBackFeedback == "[-10 SEK!]" ? 0xFF39FF14 : 0xFFFF3B5C) : 0xFFFFD700;
+                    } else if (item.id == "multiModChaos") {
+                        val.text = chaosFeedbackActive ? "[CHAOS AKTIV!]" : "[AUSFÜHREN]";
+                        val.color = chaosFeedbackActive ? 0xFF39FF14 : 0xFFFFD700;
+                    } else if (item.id == "restartNow" || item.id == "winSong") {
+                        val.text = "[AUSFÜHREN]";
+                        val.color = 0xFFFFD700;
+                    } else if (item.id == "resetAll") {
+                        val.text = resetFeedbackActive ? "[ZURÜCKGESETZT!]" : "[AUSFÜHREN]";
+                        val.color = resetFeedbackActive ? 0xFF39FF14 : 0xFFFFD700;
+                    }
+                } else {
+                    lbl.text = "";
+                    val.text = "";
+                }
+            }
+
+            var targetY = listStartY + (selectedIndex * rowStep);
+            FlxTween.cancelTweensOf(mmSelBg);
+            FlxTween.cancelTweensOf(mmSelBar);
+            if (menuOpen) {
+                FlxTween.tween(mmSelBg, { y: targetY }, 0.08, { ease: FlxEase.quadOut });
+                FlxTween.tween(mmSelBar, { y: targetY }, 0.08, { ease: FlxEase.quadOut });
+            } else {
+                mmSelBg.y = targetY;
+                mmSelBar.y = targetY;
+            }
+        } catch (e:Dynamic) {
+            trace("Menu display skipped: " + e);
+        }
+    }
+
+    function switchTab(newTab:Int):Void {
+        if (newTab < 0) newTab = tabs.length - 1;
+        if (newTab >= tabs.length) newTab = 0;
+        if (newTab != activeTab) {
+            activeTab = newTab;
+            selectedIndex = 0;
+            playSfx(0, 0.50);
+            updateMenuDisplay();
+        }
+    }
+
+    function setMenuOpen(state:Bool):Void {
+        ensureMenuUI();
+        var ps = PlayState.instance;
+        if (ps == null || menuOpen == state || !isMenuAlive()) return;
+        menuOpen = state;
+
+        if (menuOpen) {
+            if (tmrRestorePause != null) { tmrRestorePause.cancel(); tmrRestorePause = null; }
+            try { savedMayPause = ps.mayPauseGame; } catch (e:Dynamic) { savedMayPause = true; }
+            try { savedCameraZoomRate = ps.cameraZoomRate; } catch (e:Dynamic) { savedCameraZoomRate = 4.0; }
+
+            pausedDuringCountdown = ps.startingSong;
+            pausedSongPos = Conductor.instance.songPosition;
+            savedMouseVisible = FlxG.mouse.visible;
+
+            ps.persistentUpdate = false;
+            ps.disableKeys = true;
+            try { ps.mayPauseGame = false; } catch (e:Dynamic) {}
+            try { ps.cameraZoomRate = 0.0; } catch (e:Dynamic) {}
+            FlxG.mouse.visible = true;
+
+            if (ps.playerStrumline != null) ps.playerStrumline.active = false;
+            if (ps.opponentStrumline != null) ps.opponentStrumline.active = false;
+            setCharactersActive(false);
+
+            if (!pausedDuringCountdown) {
+                pauseAudioTracks();
+            }
+
+            if (cheats.partyStrobe && isAlive(strobeFlash)) {
+                FlxTween.cancelTweensOf(strobeFlash);
+                strobeFlash.alpha = 0.0;
+                strobeFlash.visible = false;
+            }
+
+            try {
+                hoveredTab = -1;
+                mmBadge.text = "[PAUSIERT]";
+                mmBadge.color = 0xFFFFD700;
+                updateMenuDisplay();
+                playSfx(1, 0.45);
+
+                var wasHidden = !mmBg.visible;
+                for (el in uiElements) {
+                    if (!isAlive(el.obj)) continue;
+                    FlxTween.cancelTweensOf(el.obj);
+                    el.obj.visible = true;
+                    if (wasHidden) {
+                        el.obj.x = el.homeX + slideOffset;
+                        el.obj.alpha = 0.0;
+                    }
+                    FlxTween.tween(el.obj, { x: el.homeX, alpha: el.targetAlpha }, 0.22, { ease: FlxEase.quartOut });
+                }
+                FlxTween.cancelTweensOf(mmWatermark);
+                FlxTween.tween(mmWatermark, { alpha: 0.0 }, 0.14, { ease: FlxEase.quadOut });
+            } catch (e:Dynamic) {
+                trace("Menu open skipped: " + e);
+            }
+        } else {
+            PlayState.instance.persistentUpdate = true;
+            // Per Touch geschlossen: derselbe Tipp darf keine Note treffen
+            PlayState.instance.disableKeys = closingByTouch;
+            FlxG.mouse.visible = savedMouseVisible;
+            if (ps.playerStrumline != null) ps.playerStrumline.active = true;
+            if (ps.opponentStrumline != null) ps.opponentStrumline.active = true;
+            setCharactersActive(true);
+            try { ps.cameraZoomRate = cheats.lockCam ? 0.0 : savedCameraZoomRate; } catch (e:Dynamic) {}
+
+            if (tmrRestorePause != null) tmrRestorePause.cancel();
+            tmrRestorePause = new FlxTimer().start(0.05, function(_) {
+                if (!menuOpen && !endingSongFlag && PlayState.instance != null) {
+                    try { PlayState.instance.mayPauseGame = savedMayPause; } catch (e:Dynamic) {}
+                    PlayState.instance.disableKeys = false;
+                }
+            });
+
+            if (pausedDuringCountdown) {
+                try { Conductor.instance.update(pausedSongPos, false); } catch (e:Dynamic) {}
+                try { if (FlxG.sound.music != null) FlxG.sound.music.resume(); } catch (e:Dynamic) {}
+                try { if (PlayState.instance.vocals != null) PlayState.instance.vocals.resume(); } catch (e:Dynamic) {}
+            } else {
+                resumeAudioTracksSynced(pausedSongPos);
+            }
+
+            hoveredTab = -1;
+            playSfx(2, 0.45);
+            try {
+                for (el in uiElements) {
+                    if (!isAlive(el.obj)) continue;
+                    FlxTween.cancelTweensOf(el.obj);
+                    FlxTween.tween(el.obj, { x: el.homeX + slideOffset, alpha: 0.0 }, 0.16, {
+                        ease: FlxEase.quartIn,
+                        onComplete: function(_) {
+                            if (!menuOpen && isAlive(el.obj)) el.obj.visible = false;
+                        }
+                    });
+                }
+                FlxTween.cancelTweensOf(mmWatermark);
+                FlxTween.tween(mmWatermark, { alpha: 0.65 }, 0.22, { ease: FlxEase.quadOut });
+            } catch (e:Dynamic) {
+                trace("Menu close skipped: " + e);
+            }
+        }
+    }
+
+    // ========================================================================
+    //  Touch- / Mobile-Steuerung
+    // ========================================================================
+    function createTouchControls():Void {
+        var btnX = Std.int((FlxG.width - touchBtnW) / 2); // 572 bei 1280 Breite
+
+        touchBtnBg = new FunkinSprite(btnX, touchBtnY);
+        touchBtnBg.makeGraphic(touchBtnW, touchBtnH, 0xFFFFFFFF);
+        touchBtnBg.scrollFactor.set(0, 0);
+        touchBtnBg.cameras = [menuCam];
+        touchBtnBg.color = themes[themeIndex].primary;
+        touchBtnBg.alpha = 0.45;
+        PlayState.instance.add(touchBtnBg);
+        touchBtnTxt = makeOvText("PGJP [MENU]", touchBtnW, btnX, touchBtnY + 8, 13, 0xFFFFFFFF, 2, 0xFF05070D, "center", true);
+        touchBtnTxt.alpha = 0.9;
+
+        // Aktionsleiste (blendet zusammen mit dem Menü ein und aus)
+        var labels = ["< ZURÜCK", "WEITER >", "SCHLIESSEN"];
+        var colors = [0xFF1F355E, 0xFF1F355E, 0xFF4A1421];
+        for (i in 0...3) {
+            var bx = panelX + (i * actionBtnStep);
+            createMenuSprite(bx, actionBarY, actionBtnW, actionBtnH, colors[i], 0.94);
+            createMenuText("[ " + labels[i] + " ]", actionBtnW, bx, actionBarY + 15, 15, 0xFFFFFFFF, 1, 0xFF05070D, "center", 1.0);
+        }
+    }
+
+    function createActionButton():Void {
+        var bx = Std.int((FlxG.width - actionBtnBig_W) / 2); // 515 bei 1280 Breite
+        var col = themes[themeIndex].primary;
+
+        actionGlow = makeOvSprite(bx - 4, actionBtnBig_Y - 4, actionBtnBig_W + 8, actionBtnBig_H + 8, 0xFFFFFFFF, 0.55, false);
+        actionGlow.color = col;
+
+        actionBg = new FunkinSprite(bx, actionBtnBig_Y);
+        actionBg.makeGraphic(actionBtnBig_W, actionBtnBig_H, 0xFF0B0E17);
+        actionBg.scrollFactor.set(0, 0);
+        actionBg.cameras = [menuCam];
+        actionBg.alpha = 0.75;
+        actionBg.visible = false;
+        PlayState.instance.add(actionBg);
+
+        actionTxt = makeOvText("[ ACTION / TIPPEN ]", actionBtnBig_W, bx, actionBtnBig_Y + 23, 18, col, 2, 0xFF05070D, "center", false);
+    }
+
+    // Sperrzone nur solange der Button sichtbar ist, sonst würde er Lanes blockieren
+    function setActionZone(active:Bool):Void {
+        if (active == actionZoneActive || !isAlive(actionBg)) return;
+        try {
+            var ps = PlayState.instance;
+            if (ps.hitbox == null) return;
+            for (hint in ps.hitbox.members) {
+                if (hint == null) continue;
+                if (active) hint.deadZones.push(actionBg);
+                else hint.deadZones.remove(actionBg);
+            }
+            actionZoneActive = active;
+        } catch (e:Dynamic) {}
+    }
+
+    function pointOnAction():Bool {
+        return mousePt.x >= actionBg.x && mousePt.x <= actionBg.x + actionBtnBig_W
+            && mousePt.y >= actionBg.y && mousePt.y <= actionBg.y + actionBtnBig_H;
+    }
+
+    // Zeigt / versteckt den Button; true = in diesem Frame angetippt
+    function updateActionButton(elapsed:Float, mayTap:Bool):Bool {
+        if (!isAlive(actionBg) || !isAlive(actionTxt) || !isAlive(actionGlow) || mousePt == null) return false;
+
+        var show = !menuOpen && !endingSongFlag && (dodgeActive || indieActive || iceActive || cheats.hypnoPendulum);
+        actionGlow.visible = show;
+        actionBg.visible = show;
+        actionTxt.visible = show;
+
+        if (show) {
+            actionZoneDelay = 0.25;
+            setActionZone(true);
+        } else if (actionZoneActive) {
+            // Erst freigeben, wenn der Finger weg ist, sonst trifft derselbe Tipp eine Note
+            actionZoneDelay -= elapsed;
+            var held = false;
+            try { held = FlxG.mouse.pressed; } catch (e:Dynamic) {}
+            try {
+                for (t in FlxG.touches.list) {
+                    if (t != null && t.pressed) held = true;
+                }
+            } catch (e:Dynamic) {}
+            if (actionZoneDelay <= 0.0 && !held) setActionZone(false);
+        }
+
+        if (!show || !mayTap) return false;
+
+        // Alle neuen Finger prüfen (beim Spielen liegen oft mehrere auf dem Display)
+        try {
+            var started = FlxG.touches.justStarted();
+            if (started != null && started.length > 0) {
+                for (touch in started) {
+                    touch.getWorldPosition(menuCam, mousePt);
+                    if (pointOnAction()) return true;
+                }
+                return false;
+            }
+        } catch (e:Dynamic) {} // PC ohne Touch
+
+        try {
+            if (touchLockout <= 0.0 && FlxG.mouse.justPressed) {
+                FlxG.mouse.getWorldPosition(menuCam, mousePt);
+                return pointOnAction();
+            }
+        } catch (e:Dynamic) {}
+        return false;
+    }
+
+    // Android: Tipp auf den PGJP-Button darf keine Pfeiltaste auslösen
+    function guardHitbox():Void {
+        if (hitboxGuarded || !isAlive(touchBtnBg)) return;
+        try {
+            var ps = PlayState.instance;
+            if (ps.hitbox == null) return; // PC / Controller: keine Hitbox
+            for (hint in ps.hitbox.members) {
+                if (hint != null) hint.deadZones.push(touchBtnBg);
+            }
+            hitboxGuarded = true;
+        } catch (e:Dynamic) {}
+    }
+
+    // Liefert true bei einem neuen Tipp/Klick und setzt tapX / tapY
+    function readTap(elapsed:Float):Bool {
+        if (touchLockout > 0.0) touchLockout -= elapsed;
+        if (menuCam == null || mousePt == null) return false;
+
+        try {
+            var started = FlxG.touches.justStarted();
+            if (started != null && started.length > 0) {
+                started[0].getWorldPosition(menuCam, mousePt);
+                tapX = mousePt.x;
+                tapY = mousePt.y;
+                touchLockout = 0.25;
+                return true;
+            }
+        } catch (e:Dynamic) {} // PC ohne Touch
+
+        try {
+            if (touchLockout <= 0.0 && FlxG.mouse.justPressed) {
+                FlxG.mouse.getWorldPosition(menuCam, mousePt);
+                tapX = mousePt.x;
+                tapY = mousePt.y;
+                return true;
+            }
+        } catch (e:Dynamic) {}
+        return false;
+    }
+
+    function tapInside(x:Float, y:Float, w:Float, h:Float):Bool {
+        return tapX >= x && tapX <= x + w && tapY >= y && tapY <= y + h;
+    }
+
+    function tappedMenuButton():Bool {
+        return isAlive(touchBtnBg) && tapInside(touchBtnBg.x, touchBtnBg.y, touchBtnW, touchBtnH);
+    }
+
+    function closeMenuByTouch():Void {
+        closingByTouch = true;
+        setMenuOpen(false);
+        closingByTouch = false;
+    }
+
+    function handleMenuTap():Void {
+        // Klassen-Tabs
+        for (t in 0...tabs.length) {
+            if (tapInside(tabX[t], tabY[t], tabW, tabH)) {
+                switchTab(t);
+                return;
+            }
+        }
+
+        // Aktionsleiste
+        for (i in 0...3) {
+            if (tapInside(panelX + (i * actionBtnStep), actionBarY, actionBtnW, actionBtnH)) {
+                if (i == 0) applyItemChange(-1);
+                else if (i == 1) applyItemChange(1);
+                else closeMenuByTouch();
+                return;
+            }
+        }
+
+        // Optionszeilen (ohne Lücken, damit sie leichter zu treffen sind)
+        var items:Array<Dynamic> = tabs[activeTab].items;
+        for (i in 0...items.length) {
+            if (tapInside(panelX + 8, listStartY + (i * rowStep), panelW - 16, rowStep - 1)) {
+                selectedIndex = i;
+                var item = items[i];
+                var dir = 1;
+                // Aktionen werden mit 0 ausgeführt; Presets: linke Hälfte = anwenden
+                if (item.kind == "action") dir = 0;
+                else if (item.id == "quickPreset" && tapX < panelX + (panelW / 2)) dir = 0;
+                applyItemChange(dir);
+                return;
+            }
+        }
+    }
+
+    function cycleIdx(cur:Int, maxLen:Int, dir:Int):Int {
+        var nxt = cur + ((dir == -1) ? -1 : 1);
+        if (nxt < 0) return maxLen - 1;
+        if (nxt >= maxLen) return 0;
+        return nxt;
+    }
+
+    function closeMenuImmediateForTransition():Void {
+        var ps = PlayState.instance;
+        menuOpen = false;
+        if (tmrRestorePause != null) { tmrRestorePause.cancel(); tmrRestorePause = null; }
+        FlxG.mouse.visible = savedMouseVisible;
+        if (ps != null) {
+            ps.persistentUpdate = true;
+            ps.disableKeys = false;
+            try { ps.mayPauseGame = savedMayPause; } catch (e:Dynamic) {}
+            if (ps.playerStrumline != null) ps.playerStrumline.active = true;
+            if (ps.opponentStrumline != null) ps.opponentStrumline.active = true;
+            setCharactersActive(true);
+        }
+        for (el in uiElements) {
+            FlxTween.cancelTweensOf(el.obj);
+            if (!isAlive(el.obj)) continue;
+            el.obj.visible = false;
+            el.obj.alpha = 0.0;
+        }
+        if (isAlive(mmWatermark)) mmWatermark.alpha = 0.0;
+    }
+
+    function applyItemChange(dir:Int):Void {
+        try {
+            var ps = PlayState.instance;
+            if (ps == null) return;
+            var item = tabs[activeTab].items[selectedIndex];
+            if (item == null) return;
+
+            if (item.kind == "toggle") {
+                var newVal = !getCheat(item.id);
+                setCheat(item.id, newVal);
+                playSfx(newVal ? 1 : 2, 0.45);
+
+                if (item.id == "botplay" && cheats.botplay) cheats.scoreBot = false;
+                else if (item.id == "scoreBot" && cheats.scoreBot) cheats.botplay = false;
+                else if (item.id == "bassShake" && !cheats.bassShake) bassShakeIntensity = 0.0;
+
+                applyAllVisualStates();
+                savePersistentSettings();
+            } else if (item.id == "botAcc") {
+                botAccIndex = cycleIdx(botAccIndex, botAccLabels.length, dir);
+                savePersistentSettings();
+                playSfx(0, 0.45);
+            } else if (item.id == "oppDrain") {
+                drainIndex = cycleIdx(drainIndex, drainLabels.length, dir);
+                if (drainIndex != 0) oppHealthBefore = null;
+                if (drainIndex < 2) oppDrainProtected = false;
+                savePersistentSettings();
+                playSfx(0, 0.45);
+            } else if (item.id == "minHp") {
+                minHpIndex = cycleIdx(minHpIndex, minHpValues.length, dir);
+                enforceMinHp();
+                savePersistentSettings();
+                playSfx(0, 0.45);
+            } else if (item.id == "autoHeal") {
+                autoHealIndex = cycleIdx(autoHealIndex, autoHealValues.length, dir);
+                savePersistentSettings();
+                playSfx(0, 0.45);
+            } else if (item.id == "playback") {
+                playbackIndex = cycleIdx(playbackIndex, playbackRates.length, dir);
+                playbackModified = true;
+                applyPlaybackRate();
+                playSfx(0, 0.45);
+            } else if (item.id == "arrowSpeed") {
+                arrowSpeedIndex = cycleIdx(arrowSpeedIndex, arrowSpeedValues.length, dir);
+                if (ps.playerStrumline != null) {
+                    ps.playerStrumline.scrollSpeed = (arrowSpeedIndex == 0) ? origPlayerSpeed : arrowSpeedValues[arrowSpeedIndex];
+                }
+                if (ps.opponentStrumline != null) {
+                    ps.opponentStrumline.scrollSpeed = (arrowSpeedIndex == 0) ? origOpponentSpeed : arrowSpeedValues[arrowSpeedIndex];
+                }
+                playSfx(0, 0.45);
+            } else if (item.id == "charSize") {
+                charSizeIndex = cycleIdx(charSizeIndex, charSizeValues.length, dir);
+                applyCharacterSize();
+                savePersistentSettings();
+                playSfx(0, 0.45);
+            } else if (item.id == "camZoomPreset") {
+                camZoomPresetIndex = cycleIdx(camZoomPresetIndex, camZoomLabels.length, dir);
+                applyCamZoomPreset();
+                savePersistentSettings();
+                playSfx(0, 0.45);
+            } else if (item.id == "comboBoost") {
+                comboBoostIndex = cycleIdx(comboBoostIndex, comboBoostValues.length, dir);
+                var bVal = comboBoostValues[comboBoostIndex];
+                if (bVal > 0 && Highscore.tallies.combo < bVal) {
+                    Highscore.tallies.combo = bVal;
+                    if (Highscore.tallies.maxCombo < bVal) Highscore.tallies.maxCombo = bVal;
+                }
+                savePersistentSettings();
+                playSfx(0, 0.45);
+            } else if (item.id == "quickPreset") {
+                if (dir == 0) {
+                    applyQuickPreset(presetIndex);
+                    playSfx(1, 0.60);
+                    presetFeedbackActive = true;
+                    if (tmrPresetLabel != null) tmrPresetLabel.cancel();
+                    tmrPresetLabel = new FlxTimer().start(0.9, function(_) {
+                        presetFeedbackActive = false;
+                        updateMenuDisplay();
+                    });
+                } else {
+                    presetIndex = cycleIdx(presetIndex, presetLabels.length, dir);
+                    savePersistentSettings();
+                    playSfx(0, 0.45);
+                }
+            } else if (item.id == "menuTheme") {
+                themeIndex = cycleIdx(themeIndex, themes.length, dir);
+                applyMenuTheme();
+                savePersistentSettings();
+                playSfx(0, 0.45);
+            } else if (item.id == "hitsound") {
+                hitsoundIndex = cycleIdx(hitsoundIndex, hitsoundLabels.length, dir);
+                savePersistentSettings();
+                playSfx(hitsoundIndex == 1 ? 0 : (hitsoundIndex == 2 ? 1 : 2), 0.50);
+            } else if (item.id == "multiModChaos") {
+                if (dir == 0) {
+                    triggerMultiModChaosPreset();
+                    playSfx(1, 0.65);
+                    chaosFeedbackActive = true;
+                    if (tmrChaosLabel != null) tmrChaosLabel.cancel();
+                    tmrChaosLabel = new FlxTimer().start(1.0, function(_) {
+                        chaosFeedbackActive = false;
+                        updateMenuDisplay();
+                    });
+                }
+            } else if (item.id == "skip10") {
+                if (dir == 0 && !endingSongFlag) seekSongByOffset(10000.0, true);
+            } else if (item.id == "rewind10") {
+                if (dir == 0 && !endingSongFlag) seekSongByOffset(-10000.0, false);
+            } else if (item.id == "restartNow") {
+                if (dir == 0 && !endingSongFlag) {
+                    playSfx(1, 0.55);
+                    closeMenuImmediateForTransition();
+                    savePersistentSettings();
+                    setCopilotStrum(false);
+                    ps.needsReset = true;
+                    return;
+                }
+            } else if (item.id == "winSong") {
+                if (dir == 0 && !endingSongFlag) {
+                    playSfx(1, 0.60);
+                    endingSongFlag = true;
+                    closeMenuImmediateForTransition();
+                    if (!pausedDuringCountdown) {
+                        resumeAudioTracksSynced(pausedSongPos);
+                    }
+                    savePersistentSettings();
+                    ps.endSong();
+                    return;
+                }
+            } else if (item.id == "resetAll") {
+                if (dir == 0) {
+                    resetAllCheats();
+                    botAccIndex = 0;
+                    drainIndex = 1;
+                    minHpIndex = 0;
+                    autoHealIndex = 0;
+                    charSizeIndex = 0;
+                    themeIndex = 0;
+                    hitsoundIndex = 0;
+                    presetIndex = 0;
+                    camZoomPresetIndex = 0;
+                    comboBoostIndex = 0;
+                    bassShakeIntensity = 0.0;
+                    oppHealthBefore = null;
+                    oppDrainProtected = false;
+                    applyAllVisualStates();
+                    savePersistentSettings();
+                    playSfx(1, 0.55);
+                    resetFeedbackActive = true;
+                    if (tmrResetLabel != null) tmrResetLabel.cancel();
+                    tmrResetLabel = new FlxTimer().start(1.0, function(_) {
+                        resetFeedbackActive = false;
+                        updateMenuDisplay();
+                    });
+                }
+            }
+        } catch (e:Dynamic) {
+            trace("Option error: " + e);
+        }
+
+        try {
+            updateMenuDisplay();
+        } catch (e2:Dynamic) {
+            trace("Display update error: " + e2);
+        }
+    }
+
+    // ========================================================================
+    //  UI Initialisierung & Cleanup in PlayState
+    // ========================================================================
+    function cleanupMenuUI():Void {
+        if (tmrRestorePause != null) { tmrRestorePause.cancel(); tmrRestorePause = null; }
+        if (tmrResetLabel != null) { tmrResetLabel.cancel(); tmrResetLabel = null; }
+        if (tmrPresetLabel != null) { tmrPresetLabel.cancel(); tmrPresetLabel = null; }
+        if (tmrChaosLabel != null) { tmrChaosLabel.cancel(); tmrChaosLabel = null; }
+        if (tmrSkipFwdLabel != null) { tmrSkipFwdLabel.cancel(); tmrSkipFwdLabel = null; }
+        if (tmrSkipBackLabel != null) { tmrSkipBackLabel.cancel(); tmrSkipBackLabel = null; }
+        if (tmrHideDodge != null) { tmrHideDodge.cancel(); tmrHideDodge = null; }
+        if (tmrHideIndie != null) { tmrHideIndie.cancel(); tmrHideIndie = null; }
+
+        if (mousePt != null) {
+            mousePt.put();
+            mousePt = null;
+        }
+        if (menuOpen) {
+            FlxG.mouse.visible = savedMouseVisible;
+            menuOpen = false;
+        }
+        if (menuCam != null) {
+            try { FlxG.cameras.remove(menuCam, true); } catch (e:Dynamic) {}
+            menuCam = null;
+        }
+
+        try { setCopilotStrum(false); } catch (e:Dynamic) {}
+        copilotStrumApplied = false;
+        copilotHitting = false;
+
+        uiReady = false;
+        strumsCaptured = false;
+        strumPosDirty = false;
+        oppHiddenDirty = false;
+        stealthDirty = false;
+        rainbowDirty = false;
+        scrollFlipDirty = false;
+        endingSongFlag = false;
+
+        uiElements = [];
+        mmTabBg = [];
+        mmTabLine = [];
+        mmTabTxt = [];
+        mmLabels = [];
+        mmVals = [];
+        inkSplats = [];
+        randNoteRefs = [];
+        randOrigDirs = [];
+        randNewDirs = [];
+        oppHealthBefore = null;
+        oppDrainProtected = false;
+        dodgeActive = false;
+        indieActive = false;
+        iceActive = false;
+        pgjpSpecialAnim = false;
+
+        // Zerstörte Sprites/Texte nie in den nächsten Song mitnehmen
+        mmGlowOuter = null;
+        mmBorderCyan = null;
+        mmBg = null;
+        mmHeaderBg = null;
+        mmHeaderAccent = null;
+        mmHeaderLineL = null;
+        mmHeaderLineR = null;
+        mmSelBg = null;
+        mmSelBar = null;
+        mmFooterLine = null;
+        mmFooterBg = null;
+        mmTitle = null;
+        mmSubtitle = null;
+        mmBadge = null;
+        mmFooterText = null;
+        mmWatermark = null;
+        strobeFlash = null;
+        hypnoVeil = null;
+        hypnoAnchor = null;
+        hypnoRod = null;
+        hypnoRing = null;
+        hypnoBob = null;
+        hypnoHint = null;
+        statsBorder = null;
+        statsBg = null;
+        statsTitle = null;
+        statsTxt = null;
+        msTxt = null;
+        dodgeBorder = null;
+        dodgeBg = null;
+        dodgeBarBg = null;
+        dodgeBar = null;
+        dodgeTxt = null;
+        dodgeSub = null;
+        indieBorder = null;
+        indieBg = null;
+        indieBlade = null;
+        indieBarBg = null;
+        indieBar = null;
+        indieTxt = null;
+        indieSub = null;
+        iceBox = null;
+        iceTxt = null;
+        iceBannerBg = null;
+        iceBannerTxt = null;
+
+        // Die zugehörigen Timer werden beim State-Wechsel gelöscht
+        resetFeedbackActive = false;
+        presetFeedbackActive = false;
+        chaosFeedbackActive = false;
+        skipFwdFeedback = null;
+        skipBackFeedback = null;
+        hoveredTab = -1;
+        bassShakeIntensity = 0.0;
+        lastRandTime = -999999.0;
+        usedRandLanes = [false, false, false, false];
+        hypnoCyclePrompted = false;
+        hypnoPressedInCycle = false;
+        hypnoVeilAlpha = 0.0;
+        uiOwner = null;
+        touchBtnBg = null;
+        touchBtnTxt = null;
+        hitboxGuarded = false;
+        actionGlow = null;
+        actionBg = null;
+        actionTxt = null;
+        actionZoneActive = false;
+        actionZoneDelay = 0.0;
+        touchLockout = 0.0;
+        closingByTouch = false;
+    }
+
+    // ========================================================================
+    //  Schutz vor zerstörten UI-Objekten (Songwechsel)
+    // ========================================================================
+    function isAlive(obj:Dynamic):Bool {
+        try {
+            return obj != null && obj.exists == true;
+        } catch (e:Dynamic) {
+            return false;
+        }
+    }
+
+    function isMenuAlive():Bool {
+        if (!uiReady || menuCam == null) return false;
+        var single:Array<Dynamic> = [mmGlowOuter, mmBorderCyan, mmBg, mmHeaderAccent, mmHeaderLineL, mmHeaderLineR,
+            mmSelBg, mmSelBar, mmTitle, mmSubtitle, mmBadge, mmWatermark, statsBorder, statsTitle];
+        for (o in single) {
+            if (!isAlive(o)) return false;
+        }
+        if (mmTabBg.length < tabs.length || mmTabLine.length < tabs.length || mmTabTxt.length < tabs.length) return false;
+        if (mmLabels.length < maxRows || mmVals.length < maxRows) return false;
+        for (group in [mmTabBg, mmTabLine]) {
+            for (o in group) {
+                if (!isAlive(o)) return false;
+            }
+        }
+        for (group in [mmTabTxt, mmLabels, mmVals]) {
+            for (o in group) {
+                if (!isAlive(o)) return false;
+            }
+        }
+        return true;
+    }
+
+    // Baut die UI neu, wenn sie zu einer alten PlayState gehört oder zerstört ist
+    function ensureMenuUI():Void {
+        var ps = PlayState.instance;
+        if (ps == null || ps == retiredPlayState) return;
+        // Günstiger Check, weil er jeden Frame läuft
+        if (uiReady && (uiOwner != ps || !isAlive(mmBg))) cleanupMenuUI();
+        if (!uiReady) initMenuUIForPlayState();
+    }
+
+    function retireMenuUI():Void {
+        if (PlayState.instance != null) retiredPlayState = PlayState.instance;
+        cleanupMenuUI();
+    }
+
+    function initMenuUIForPlayState():Void {
+        var ps = PlayState.instance;
+        if (ps == null || uiReady || ps == retiredPlayState) return;
+
+        cleanupMenuUI();
+        buildRainbowPalette();
+        loadPersistentSettings();
+
+        tabX = [];
+        tabY = [];
+        for (t in 0...8) {
+            var col = t % 4;
+            var row = Std.int(t / 4);
+            tabX.push(panelX + 10 + col * (tabW + tabGap));
+            tabY.push((row == 0) ? tabBarY1 : tabBarY2);
+        }
+
+        menuCam = new FlxCamera();
+        menuCam.bgColor = 0;
+        FlxG.cameras.add(menuCam, false);
+
+        mousePt = FlxPoint.get();
+
+        origPlayerSpeed = (ps.playerStrumline != null) ? ps.playerStrumline.scrollSpeed : 1.0;
+        origOpponentSpeed = (ps.opponentStrumline != null) ? ps.opponentStrumline.scrollSpeed : 1.0;
+        try { origStageZoom = ps.stageZoom; } catch (e:Dynamic) { origStageZoom = 1.0; }
+        if (origStageZoom <= 0) origStageZoom = 1.0;
+        try { savedCameraZoomRate = ps.cameraZoomRate; } catch (e:Dynamic) { savedCameraZoomRate = 4.0; }
+        origDownScroll = (ps.playerStrumline != null) ? ps.playerStrumline.isDownscroll : Preferences.downscroll;
+        flippedDownScroll = origDownScroll;
+
+        playbackIndex = 2;
+        playbackModified = false;
+        arrowSpeedIndex = 0;
+
+        if (ps.healthBarBG != null) origHudVis.healthBarBG = ps.healthBarBG.visible;
+        if (ps.healthBar != null) origHudVis.healthBar = ps.healthBar.visible;
+        if (ps.iconP1 != null) origHudVis.iconP1 = ps.iconP1.visible;
+        if (ps.iconP2 != null) origHudVis.iconP2 = ps.iconP2.visible;
+        if (ps.scoreText != null) origHudVis.scoreText = ps.scoreText.visible;
+
+        captureOriginalStrums(false);
+
+        var bf = getBF();
+        var dad = getDad();
+        if (bf != null) {
+            origBfScaleX = bf.scale.x;
+            origBfScaleY = bf.scale.y;
+            origBfHeight = bf.height;
+        }
+        if (dad != null) {
+            origDadScaleX = dad.scale.x;
+            origDadScaleY = dad.scale.y;
+            origDadHeight = dad.height;
+        }
+        appliedBfOffsetY = 0.0;
+        appliedDadOffsetY = 0.0;
+
+        // Hintergrund-Overlays (hinter dem Menü auf menuCam)
+        strobeFlash = makeOvSprite(0, 0, 1280, 720, 0xFFFFFFFF, 0.0, false);
+        hypnoVeil   = makeOvSprite(0, 0, 1280, 720, 0xFF7E22CE, 0.0, false);
+        inkSplats = [];
+        for (k in 0...5) {
+            inkSplats.push(makeOvSprite(500, 50, 145, 130, 0xFF050508, 0.0, false));
+        }
+
+        // Hypno-Pendel oben mittig
+        hypnoAnchor = makeOvSprite(634, 14, 12, 12, 0xFFD8B4FE, 0.95, false);
+        hypnoRod    = makeOvSprite(638, 20, 4, 86, 0xFFE9D5FF, 0.95, false);
+        hypnoRod.origin.set(2, 0);
+        hypnoRing   = makeOvSprite(620, 90, 40, 40, 0xFFFDE047, 0.95, false);
+        hypnoBob    = makeOvSprite(624, 94, 32, 32, 0xFFA855F7, 1.0, false);
+        hypnoHint   = makeOvText("", 360, 460, 144, 12, 0xFFE9D5FF, 1, 0xFF2E0854, "center", false);
+
+        // Live-Stats HUD & Millisekunden-Offset-Anzeige
+        statsBorder = makeOvSprite(972, 14, 294, 90, 0xFFFFFFFF, 0.90, false);
+        statsBg     = makeOvSprite(974, 16, 290, 86, 0xFF0B0E17, 0.85, false);
+        statsTitle  = makeOvText("LIVE STATS", 274, 982, 20, 12, 0xFF00F0FF, 1, 0xFF05070D, "left", false);
+        statsTxt    = makeOvText("", 274, 982, 38, 13, 0xFFFFFFFF, 1, 0xFF05070D, "left", false);
+        msTxt       = makeOvText("0ms", 220, 530, 310, 22, 0xFF39FF14, 2, 0xFF05070D, "center", false);
+
+        // Boss-Ausweich-Warnschild (SPACE)
+        dodgeBorder = makeOvSprite(390, 148, 500, 76, 0xFFFFFFFF, 1.0, false);
+        dodgeBg     = makeOvSprite(393, 151, 494, 70, 0xFF1A050A, 0.94, false);
+        dodgeBarBg  = makeOvSprite(408, 202, 464, 10, 0xFF3A0D16, 1.0, false);
+        dodgeBar    = makeOvSprite(408, 202, 464, 10, 0xFFFFFFFF, 1.0, false);
+        dodgeBar.origin.set(0, 0);
+        dodgeTxt    = makeOvText("", 494, 393, 156, 19, 0xFFFFFFFF, 2, 0xFF450000, "center", false);
+        dodgeSub    = makeOvText("", 494, 393, 181, 12, 0xFFFF99AA, 1, 0xFF220000, "center", false);
+
+        // Indie-Cross Klingen-Angriff (SHIFT / SPACE)
+        indieBorder = makeOvSprite(780, 250, 360, 82, 0xFFFFFFFF, 1.0, false);
+        indieBg     = makeOvSprite(783, 253, 354, 76, 0xFF1E0C00, 0.94, false);
+        indieBlade  = makeOvSprite(796, 263, 14, 36, 0xFFFF3300, 1.0, false);
+        indieBlade.angle = 25;
+        indieBarBg  = makeOvSprite(798, 310, 324, 9, 0xFF3D1A00, 1.0, false);
+        indieBar    = makeOvSprite(798, 310, 324, 9, 0xFFFFFFFF, 1.0, false);
+        indieBar.origin.set(0, 0);
+        indieTxt    = makeOvText("", 310, 816, 258, 18, 0xFFFFD700, 2, 0xFF441100, "center", false);
+        indieSub    = makeOvText("", 310, 816, 282, 12, 0xFFFFFFFF, 1, 0xFF220000, "center", false);
+
+        // Taste Vereisen (Eis-Box + Banner)
+        iceBox       = makeOvSprite(732, 50, 108, 108, 0xFF7DF9FF, 0.55, false);
+        iceTxt       = makeOvText("4x", 108, 732, 86, 24, 0xFFFFFFFF, 2, 0xFF003B5C, "center", false);
+        iceBannerBg  = makeOvSprite(440, 232, 400, 28, 0xFF04293A, 0.90, false);
+        iceBannerTxt = makeOvText("", 400, 440, 238, 13, 0xFF7DF9FF, 1, 0xFF001524, "center", false);
+
+        // Wasserzeichen (sichtbar wenn Menü geschlossen)
+        mmWatermark = makeOvText("PlayGamesJP [F2 / 1]", 300, 14, 10, 13, 0xFF00F0FF, 1, 0xFF05070D, "left", true);
+        mmWatermark.alpha = 0.65;
+
+        // Hauptmenü-Panel (PlayGamesJP V-SLICE v6.1, komplett auf menuCam)
+        mmGlowOuter    = createMenuSprite(panelX - 3, panelY - 3, panelW + 6, panelH + 6, 0xFFFFFFFF, 0.65);
+        mmBorderCyan   = createMenuSprite(panelX - 1, panelY - 1, panelW + 2, panelH + 2, 0xFFFFFFFF, 0.95);
+        mmBg           = createMenuSprite(panelX, panelY, panelW, panelH, 0xFF0B0E17, 0.92);
+        mmHeaderBg     = createMenuSprite(panelX, panelY, panelW, headerH, 0xFF121829, 0.95);
+        mmHeaderAccent = createMenuSprite(panelX, panelY, 6, headerH, 0xFFFFFFFF, 1.0);
+        mmHeaderLineL  = createMenuSprite(panelX, panelY + headerH - 2, Std.int(panelW / 2), 2, 0xFFFFFFFF, 0.95);
+        mmHeaderLineR  = createMenuSprite(panelX + Std.int(panelW / 2), panelY + headerH - 2, Std.int(panelW / 2), 2, 0xFFFFFFFF, 0.95);
+
+        for (t in 0...tabs.length) {
+            mmTabBg.push(createMenuSprite(tabX[t], tabY[t], tabW, tabH, 0xFFFFFFFF, 0.95));
+            mmTabLine.push(createMenuSprite(tabX[t], tabY[t] + tabH - 3, tabW, 3, 0xFFFFFFFF, 1.0));
+            mmTabTxt.push(createMenuText(tabs[t].title, tabW, tabX[t], tabY[t] + 5, 11, 0xFFFFFFFF, 1, 0xFF05070D, "center", 1.0));
+        }
+
+        mmSelBg      = createMenuSprite(panelX + 8, listStartY, panelW - 16, rowH, 0xFFFFFFFF, 0.92);
+        mmSelBar     = createMenuSprite(panelX + 8, listStartY, 4, rowH, 0xFFFFFFFF, 1.0);
+        mmFooterLine = createMenuSprite(panelX + 12, footerY - 2, panelW - 24, 1, 0xFF2B3960, 0.90);
+        mmFooterBg   = createMenuSprite(panelX, footerY, panelW, footerH, 0xFF080A12, 0.92);
+
+        mmTitle    = createMenuText("PlayGamesJP (V-SLICE v6.1)", panelW - 130, panelX + 18, panelY + 5, 20, 0xFF00F0FF, 2, 0xFF05070D, "left", 1.0);
+        mmSubtitle = createMenuText("COMMUNITY MULTI-MOD EDITION  |  8 KLASSEN", panelW - 36, panelX + 19, panelY + 31, 11, 0xFFD183FF, 1, 0xFF05070D, "left", 1.0);
+        mmBadge    = createMenuText("[PAUSIERT]", panelW - 84, panelX + 16, panelY + 10, 12, 0xFFFFD700, 1, 0xFF05070D, "right", 0.95);
+
+        for (i in 0...maxRows) {
+            var rowY = listStartY + (i * rowStep) + 3;
+            mmLabels.push(createMenuText("", 365, panelX + 20, rowY, 14, 0xFFB8C4DB, 1, 0xFF05070D, "left", 1.0));
+            mmVals.push(createMenuText("", panelW - 40, panelX + 20, rowY, 14, 0xFFFFFFFF, 1, 0xFF05070D, "right", 1.0));
+        }
+
+        mmFooterText = createMenuText("[F2 / INSERT / 1] Menü | [Q / E] Klasse | [↑↓] Option | [←→ / ENTER] Ändern", panelW - 16, panelX + 8, footerY + 6, 11, 0xFF9AA8C7, 1, 0xFF05070D, "center", 1.0);
+
+        createTouchControls();
+        createActionButton();
+
+        var boost = comboBoostValues[comboBoostIndex];
+        if (boost > 0 && Highscore.tallies.combo < boost) {
+            Highscore.tallies.combo = boost;
+            if (Highscore.tallies.maxCombo < boost) Highscore.tallies.maxCombo = boost;
+        }
+
+        lastPlayOpponentState = cheats.playOpponent;
+        uiOwner = ps;
+        uiReady = true;
+        applyAllVisualStates();
+        updateMenuDisplay();
+    }
+
+    // ========================================================================
+    //  V-Slice Polymod Module Callbacks
+    // ========================================================================
+    override function onStateChangeEnd(event):Void {
+        super.onStateChangeEnd(event);
+        retiredPlayState = null;
+        if (PlayState.instance == null) {
+            cleanupMenuUI();
+        } else {
+            ensureMenuUI();
+        }
+    }
+
+    override function onStateChangeBegin(event):Void {
+        super.onStateChangeBegin(event);
+        retireMenuUI();
+    }
+
+    override function onDestroy(event):Void {
+        super.onDestroy(event);
+        retireMenuUI();
+    }
+
+    override function onSongLoaded(event):Void {
+        super.onSongLoaded(event);
+        // Läuft auch beim Neustart: nur neu bauen, wenn die UI veraltet ist
+        ensureMenuUI();
+    }
+
+    override function onSongStart(event):Void {
+        super.onSongStart(event);
+        if (PlayState.instance == null) return;
+        ensureMenuUI();
+        captureOriginalStrums(true);
+        applyStrumStates();
+        if (playbackModified) applyPlaybackRate();
+    }
+
+    override function onPause(event):Void {
+        super.onPause(event);
+        if (menuOpen) {
+            event.cancelEvent();
+        }
+    }
+
+    override function onNoteIncoming(event):Void {
+        super.onNoteIncoming(event);
+        var ps = PlayState.instance;
+        if (ps == null || event == null || event.note == null) return;
+        var n = event.note;
+        if (n.noteData == null) return;
+
+        if (n.noteData.getMustHitNote()) {
+            var info = getOrComputeRandDir(n);
+            if (cheats.randomizer) {
+                var recs = getStrumReceptors(ps.playerStrumline);
+                applyRandomizerToNote(n, info.rand, recs);
+            }
+            if (cheats.liveScrollFlip) {
+                n.flipY = flippedDownScroll;
+            }
+        } else {
+            if (cheats.middleScroll || cheats.hideOppStrums) {
+                n.visible = false;
+            }
+            if (cheats.liveScrollFlip) {
+                n.flipY = flippedDownScroll;
+            }
+        }
+    }
+
+    override function onBeatHit(event):Void {
+        super.onBeatHit(event);
+        var ps = PlayState.instance;
+        if (ps == null || !uiReady || menuOpen || endingSongFlag) return;
+        var curBeat = event.beat;
+
+        if (cheats.partyStrobe && strobeFlash != null) {
+            strobeIndex = (strobeIndex + 1) % strobeColors.length;
+            FlxTween.cancelTweensOf(strobeFlash);
+            strobeFlash.visible = true;
+            strobeFlash.color = strobeColors[strobeIndex];
+            strobeFlash.alpha = 0.22;
+            var dur = Math.max(0.15, (Conductor.instance.beatLengthMs / 1000.0) * 0.85);
+            FlxTween.tween(strobeFlash, { alpha: 0.0 }, dur, {
+                ease: FlxEase.quadOut,
+                onComplete: function(_) {
+                    if (strobeFlash != null && strobeFlash.alpha <= 0.01) strobeFlash.visible = false;
+                }
+            });
+        }
+
+        if (cheats.hypnoPendulum && curBeat > 0) {
+            var m = curBeat % 4;
+            if (m == 0) {
+                if (hypnoCyclePrompted && !hypnoPressedInCycle) {
+                    hypnoVeilAlpha = Math.min(0.62, hypnoVeilAlpha + 0.16);
+                    hypnoVeil.alpha = hypnoVeilAlpha;
+                    if (!cheats.godMode) {
+                        var minFloor = Math.max(0.04, minHpValues[minHpIndex]);
+                        ps.health = Math.max(minFloor, ps.health - 0.14);
+                    }
+                    playSfx(2, 0.35);
+                }
+                hypnoCyclePrompted = true;
+                hypnoPressedInCycle = false;
+                hypnoHint.text = "JETZT [SPACE] IM TAKT DRÜCKEN!";
+                hypnoHint.color = 0xFFFDE047;
+            } else if (m == 2 && hypnoPressedInCycle) {
+                hypnoHint.text = "PENDEL: DRÜCKE [SPACE] ALLE 4 BEATS!";
+                hypnoHint.color = 0xFFE9D5FF;
+            }
+        }
+
+        if (cheats.dodgeBoss && !dodgeActive && curBeat > 0 && (curBeat % 16 == 0)) showDodgeWarning();
+        if (cheats.inkSabotage && curBeat > 0 && (curBeat % 16 == 0)) triggerInkSabotage();
+        if (cheats.liveScrollFlip && curBeat > 0 && (curBeat % 16 == 0)) {
+            flippedDownScroll = !flippedDownScroll;
+            applyScrollFlipState();
+            applyStrumStates();
+        }
+        if (cheats.indieBlade && !indieActive && curBeat > 0 && (curBeat % 20 == 0)) showIndieWarning();
+        if (cheats.iceFreeze && !iceActive && curBeat > 0 && (curBeat % 24 == 0)) triggerIceFreeze();
+    }
+
+    override function onUpdate(event):Void {
+        super.onUpdate(event);
+        var ps = PlayState.instance;
+        if (ps == null) return;
+        ensureMenuUI();
+        if (!uiReady) return;
+
+        var elapsed = event.elapsed;
+
+        fpsFrames += 1;
+        fpsTimer += elapsed;
+        if (fpsTimer >= 0.25) {
+            currentFps = Math.round(fpsFrames / fpsTimer);
+            fpsFrames = 0;
+            fpsTimer = 0.0;
+        }
+
+        // Touch / Klick: PGJP-Button und Menü-Flächen
+        guardHitbox();
+        var menuWasOpen = menuOpen; // ein Menü-Tipp zählt nicht als Aktion
+        if (readTap(elapsed)) {
+            if (tappedMenuButton()) {
+                if (menuOpen) closeMenuByTouch();
+                else setMenuOpen(true);
+            } else if (menuOpen) {
+                handleMenuTap();
+            }
+        }
+
+        // Öffnen / Schließen mit F2, INSERT oder 1
+        if (FlxG.keys.justPressed.F2 || FlxG.keys.justPressed.INSERT || FlxG.keys.justPressed.ONE) {
+            setMenuOpen(!menuOpen);
+        } else if (menuOpen && FlxG.keys.justPressed.ESCAPE) {
+            setMenuOpen(false);
+        }
+
+        var actionTap = updateActionButton(elapsed, !menuWasOpen);
+
+        if (!menuOpen) {
+            // Auto-Copilot (+ Score)
+            updateCopilotStrum();
+            runCopilot();
+
+            // Boss-Mechaniken
+            if (cheats.hypnoPendulum) {
+                if ((FlxG.keys.justPressed.SPACE || actionTap) && hypnoCyclePrompted && !hypnoPressedInCycle) {
+                    hypnoPressedInCycle = true;
+                    hypnoVeilAlpha = Math.max(0.0, hypnoVeilAlpha - 0.18);
+                    hypnoVeil.alpha = hypnoVeilAlpha;
+                    hypnoHint.text = "GUT! TAKT GETROFFEN!";
+                    hypnoHint.color = 0xFF39FF14;
+                    playSfx(0, 0.35);
+                }
+                if (hypnoVeilAlpha > 0.18 && !cheats.godMode) {
+                    var minFloor = Math.max(0.04, minHpValues[minHpIndex]);
+                    if (ps.health > minFloor) ps.health = Math.max(minFloor, ps.health - (0.04 * elapsed));
+                }
+            }
+
+            if (dodgeActive) {
+                if (FlxG.keys.justPressed.SPACE || actionTap) {
+                    dodgeActive = false;
+                    playSfx(1, 0.65);
+                    var bf = getBF();
+                    if (bf != null && bfHasAnim("dodge")) {
+                        try { bf.playAnimation("dodge", true); } catch (e:Dynamic) {}
+                    }
+                    if (ps.camGame != null) ps.camGame.shake(0.005, 0.14);
+                    dodgeBorder.color = 0xFF39FF14;
+                    dodgeBar.color = 0xFF39FF14;
+                    dodgeTxt.text = "AUSGEWICHEN!";
+                    dodgeTxt.color = 0xFF39FF14;
+                    dodgeSub.text = "SAUBER REAGIERT!";
+                    dodgeSub.color = 0xFFB5FFAA;
+                    if (tmrHideDodge != null) tmrHideDodge.cancel();
+                    tmrHideDodge = new FlxTimer().start(0.45, function(_) {
+                        if (!dodgeActive) hideDodgeWarning();
+                    });
+                } else {
+                    dodgeTimer -= elapsed;
+                    dodgeBar.scale.x = Math.max(0.01, dodgeTimer / 0.80);
+                    if (dodgeTimer <= 0.0) {
+                        hideDodgeWarning();
+                        playSfx(2, 0.80);
+                        if (ps.camGame != null) ps.camGame.shake(0.018, 0.25);
+                        if (menuCam != null) menuCam.flash(0xFFFF0000, 0.35, null, true);
+                        if (!cheats.godMode) {
+                            ps.health -= 1.0;
+                            enforceMinHp();
+                        }
+                    }
+                }
+            }
+
+            if (indieActive) {
+                if (FlxG.keys.justPressed.SHIFT || FlxG.keys.justPressed.SPACE || actionTap) {
+                    indieActive = false;
+                    playSfx(1, 0.65);
+                    var bf = getBF();
+                    if (bf != null && bfHasAnim("dodge")) {
+                        try { bf.playAnimation("dodge", true); } catch (e:Dynamic) {}
+                    }
+                    if (ps.camGame != null) ps.camGame.shake(0.006, 0.12);
+                    indieBorder.color = 0xFF39FF14;
+                    indieBar.color = 0xFF39FF14;
+                    indieTxt.text = "PARIERT!";
+                    indieTxt.color = 0xFF39FF14;
+                    indieSub.text = "KLINGE ABGEWEHRT!";
+                    if (tmrHideIndie != null) tmrHideIndie.cancel();
+                    tmrHideIndie = new FlxTimer().start(0.45, function(_) {
+                        if (!indieActive) hideIndieWarning();
+                    });
+                } else {
+                    indieTimer -= elapsed;
+                    indieBar.scale.x = Math.max(0.01, indieTimer / 0.85);
+                    if (indieTimer <= 0.0) {
+                        hideIndieWarning();
+                        playSfx(2, 0.80);
+                        if (ps.camGame != null) ps.camGame.shake(0.016, 0.22);
+                        if (menuCam != null) menuCam.flash(0xFFFF5500, 0.32, null, true);
+                        if (!cheats.godMode) {
+                            ps.health -= 0.8;
+                            enforceMinHp();
+                        }
+                    }
+                }
+            }
+
+            if (iceActive) {
+                var pressedIceKey = false;
+                var ctrl = PlayerSettings.player1.controls;
+                var lMod = frozenLane % 4;
+                if (lMod == 0 && (ctrl.NOTE_LEFT_P || FlxG.keys.justPressed.LEFT || FlxG.keys.justPressed.D)) pressedIceKey = true;
+                else if (lMod == 1 && (ctrl.NOTE_DOWN_P || FlxG.keys.justPressed.DOWN || FlxG.keys.justPressed.F)) pressedIceKey = true;
+                else if (lMod == 2 && (ctrl.NOTE_UP_P || FlxG.keys.justPressed.UP || FlxG.keys.justPressed.J)) pressedIceKey = true;
+                else if (lMod == 3 && (ctrl.NOTE_RIGHT_P || FlxG.keys.justPressed.RIGHT || FlxG.keys.justPressed.K)) pressedIceKey = true;
+
+                if (actionTap) pressedIceKey = true;
+
+                if (pressedIceKey) {
+                    iceHitsLeft -= 1;
+                    playSfx(0, 0.45);
+                    if (iceHitsLeft <= 0) {
+                        unfreezeIce();
+                        playSfx(1, 0.55);
+                    } else {
+                        iceTxt.text = iceHitsLeft + "x";
+                        var lName = frozenLane < laneLabelsDE.length ? laneLabelsDE[frozenLane] : ("TASTE " + (frozenLane + 1));
+                        iceBannerTxt.text = "TASTE [" + lName + "] VEREIST! (" + iceHitsLeft + "x HÄMMERN!)";
+                    }
+                }
+            }
+
+            // Passives Auto-Heal
+            if (!cheats.godMode && !endingSongFlag) {
+                var healSpeed = autoHealValues[autoHealIndex];
+                var mh = getMaxHealth();
+                if (healSpeed > 0.0 && ps.health > 0.0 && ps.health < mh) {
+                    ps.health = Math.min(mh, ps.health + (healSpeed * elapsed));
+                }
+            }
+        } else {
+            // Spiel während offenem Menü echt pausiert halten
+            ps.persistentUpdate = false;
+            ps.disableKeys = true;
+            try { ps.mayPauseGame = false; } catch (e:Dynamic) {}
+            try { Conductor.instance.update(pausedSongPos, false); } catch (e:Dynamic) {}
+            if (!pausedDuringCountdown) {
+                if ((FlxG.sound.music != null && FlxG.sound.music.playing) || (ps.vocals != null && ps.vocals.playing)) {
+                    pauseAudioTracks();
+                }
+            }
+
+            // Klassen-Navigation über Q / E / TAB
+            if (FlxG.keys.justPressed.Q) {
+                switchTab(activeTab - 1);
+            } else if (FlxG.keys.justPressed.E || FlxG.keys.justPressed.TAB) {
+                switchTab(activeTab + 1);
+            }
+
+            var curItems:Array<Dynamic> = tabs[activeTab].items;
+            if (FlxG.keys.justPressed.UP) {
+                selectedIndex = (selectedIndex <= 0) ? (curItems.length - 1) : (selectedIndex - 1);
+                playSfx(0, 0.45);
+                updateMenuDisplay();
+            } else if (FlxG.keys.justPressed.DOWN) {
+                selectedIndex = (selectedIndex >= curItems.length - 1) ? 0 : (selectedIndex + 1);
+                playSfx(0, 0.45);
+                updateMenuDisplay();
+            } else if (FlxG.keys.justPressed.LEFT) {
+                applyItemChange(-1);
+            } else if (FlxG.keys.justPressed.RIGHT) {
+                applyItemChange(1);
+            } else if (FlxG.keys.justPressed.ENTER) {
+                applyItemChange(0);
+            }
+
+            // Maus-Hover & -Klicks auf Tabs und Zeilen (auf menuCam)
+            if (mousePt != null) {
+                FlxG.mouse.getScreenPosition(menuCam, mousePt);
+                var mx = mousePt.x;
+                var my = mousePt.y;
+
+                var newHover = -1;
+                for (t in 0...tabs.length) {
+                    if (mx >= tabX[t] && mx <= (tabX[t] + tabW) && my >= tabY[t] && my <= (tabY[t] + tabH)) {
+                        newHover = t;
+                        break;
+                    }
+                }
+                if (newHover != hoveredTab) {
+                    hoveredTab = newHover;
+                    updateMenuDisplay();
+                }
+
+                var rX = panelX + 8;
+                var rW = panelW - 16;
+                for (i in 0...curItems.length) {
+                    var rY = listStartY + (i * rowStep);
+                    if (mx >= rX && mx <= (rX + rW) && my >= rY && my <= (rY + rowH)) {
+                        // Linksklick / Tipp läuft über handleMenuTap()
+                        if (FlxG.mouse.justPressedRight) {
+                            selectedIndex = i;
+                            applyItemChange(-1);
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Health & Speed Clamps
+        if (cheats.godMode) {
+            ps.health = getMaxHealth();
+        } else {
+            enforceMinHp();
+        }
+
+        if (arrowSpeedIndex > 0) {
+            var tSpd = arrowSpeedValues[arrowSpeedIndex];
+            if (ps.playerStrumline != null && Math.abs(ps.playerStrumline.scrollSpeed - tSpd) > 0.001) {
+                ps.playerStrumline.scrollSpeed = tSpd;
+            }
+            if (ps.opponentStrumline != null && Math.abs(ps.opponentStrumline.scrollSpeed - tSpd) > 0.001) {
+                ps.opponentStrumline.scrollSpeed = tSpd;
+            }
+        }
+
+        // Drain-Schutz nach Gegner-Treffer
+        if (drainIndex == 0 && oppHealthBefore != null) {
+            if (ps.health < oppHealthBefore) ps.health = oppHealthBefore;
+            oppHealthBefore = null;
+        } else if (drainIndex >= 2 && oppDrainProtected) {
+            var minClamp = Math.max(0.02, minHpValues[minHpIndex]);
+            if (!cheats.godMode && ps.health < minClamp) ps.health = minClamp;
+            oppDrainProtected = false;
+        } else {
+            oppHealthBefore = null;
+            oppDrainProtected = false;
+        }
+
+        // Auto-Idle Fix für Weekend-1 / Blazin' Spezial-Animationen
+        var bf = getBF();
+        if (pgjpSpecialAnim && bf != null) {
+            var finished = false;
+            try {
+                if (bf.isAnimationFinished()) finished = true;
+            } catch (e:Dynamic) {}
+            if (finished) {
+                pgjpSpecialAnim = false;
+                try { bf.dance(true); } catch (e:Dynamic) {}
+            }
+        }
+
+        // Modcharts, Pendel & Kamera-Neigung / Kopfstand
+        var beatLength = Math.max(1.0, Conductor.instance.beatLengthMs);
+        var beatPhase = Conductor.instance.songPosition / beatLength;
+
+        if (cheats.hypnoPendulum && hypnoRod != null) {
+            var angDeg = Math.sin(beatPhase * Math.PI * 0.5) * 42.0;
+            var rad = angDeg * (Math.PI / 180.0);
+            hypnoRod.angle = angDeg;
+            var bobX = 640.0 - (Math.sin(rad) * 86.0);
+            var bobY = 20.0 + (Math.cos(rad) * 86.0);
+            hypnoRing.x = bobX - 20.0;
+            hypnoRing.y = bobY - 20.0;
+            hypnoBob.x = bobX - 16.0;
+            hypnoBob.y = bobY - 16.0;
+        }
+
+        if (cheats.camTilt) {
+            if (ps.camHUD != null) ps.camHUD.angle = (cheats.headstand180 ? 180.0 : 0.0) + (Math.sin(beatPhase * Math.PI * 0.5) * 6.5);
+            if (ps.camGame != null) ps.camGame.angle = Math.sin(beatPhase * Math.PI * 0.5) * 4.5;
+        } else if (cheats.headstand180) {
+            if (ps.camHUD != null) ps.camHUD.angle = 180.0;
+        }
+
+        if (!menuOpen) {
+            if (cheats.bassShake && bassShakeIntensity > 0.2) {
+                bassShakeIntensity = bassShakeIntensity * Math.max(0.0, 1.0 - (elapsed * 14.0));
+            } else {
+                bassShakeIntensity = 0.0;
+            }
+        }
+
+        // Strums & Notes Modcharts / Visuals anwenden
+        var hideOppActive = cheats.middleScroll || cheats.hideOppStrums;
+        var posModActive = cheats.waveStrums || cheats.tornadoStrums || cheats.bassShake || cheats.mirrorMode || cheats.middleScroll || cheats.playOpponent || cheats.liveScrollFlip;
+
+        if (hideOppActive && ps.opponentStrumline != null) {
+            var oRecs = getStrumReceptors(ps.opponentStrumline);
+            for (st in oRecs) {
+                if (st != null) st.alpha = 0.0;
+            }
+        }
+
+        if (posModActive) {
+            strumPosDirty = true;
+            var pRecs = getStrumReceptors(ps.playerStrumline);
+            for (d in 0...pRecs.length) {
+                var st = pRecs[d];
+                if (st == null) continue;
+                var baseX = getBaseStrumX(true, d);
+                var baseY = getBaseStrumY(true, d);
+                var offX = 0.0;
+                var offY = 0.0;
+                if (cheats.waveStrums) offY += Math.sin((beatPhase * Math.PI) + (d * 0.75)) * 18.0;
+                if (cheats.tornadoStrums) {
+                    offX += Math.cos((beatPhase * Math.PI * 1.25) + (d * 1.1)) * 36.0;
+                    offY += Math.sin((beatPhase * Math.PI * 1.25) + (d * 1.1)) * 30.0;
+                }
+                if (!menuOpen && bassShakeIntensity > 0.0) {
+                    offX += FlxG.random.float(-1.0, 1.0) * bassShakeIntensity;
+                    offY += FlxG.random.float(-1.0, 1.0) * bassShakeIntensity;
+                }
+                st.x = baseX + offX;
+                st.y = baseY + offY;
+            }
+
+            if (ps.playerStrumline != null && ps.playerStrumline.notes != null && ps.playerStrumline.notes.members != null) {
+                for (n in ps.playerStrumline.notes.members) {
+                    if (n == null || !n.alive) continue;
+                    var nd = n.direction % 4;
+                    if (nd < pRecs.length && pRecs[nd] != null) n.x = pRecs[nd].x;
+                }
+            }
+
+            if (!hideOppActive) {
+                var oRecs = getStrumReceptors(ps.opponentStrumline);
+                for (d in 0...oRecs.length) {
+                    var st = oRecs[d];
+                    if (st == null) continue;
+                    var baseX = getBaseStrumX(false, d);
+                    var baseY = getBaseStrumY(false, d);
+                    var offX = 0.0;
+                    var offY = 0.0;
+                    if (cheats.waveStrums) offY += Math.sin((beatPhase * Math.PI) + (d * 0.75)) * 14.0;
+                    if (cheats.tornadoStrums) {
+                        offX += Math.cos((beatPhase * Math.PI * 1.25) + (d * 1.1)) * 24.0;
+                        offY += Math.sin((beatPhase * Math.PI * 1.25) + (d * 1.1)) * 20.0;
+                    }
+                    if (!menuOpen && bassShakeIntensity > 0.0) {
+                        offX += FlxG.random.float(-1.0, 1.0) * bassShakeIntensity;
+                        offY += FlxG.random.float(-1.0, 1.0) * bassShakeIntensity;
+                    }
+                    st.x = baseX + offX;
+                    st.y = baseY + offY;
+                }
+                if (ps.opponentStrumline != null && ps.opponentStrumline.notes != null && ps.opponentStrumline.notes.members != null) {
+                    for (n in ps.opponentStrumline.notes.members) {
+                        if (n == null || !n.alive) continue;
+                        var nd = n.direction % 4;
+                        if (nd < oRecs.length && oRecs[nd] != null) n.x = oRecs[nd].x;
+                    }
+                }
+            }
+        }
+
+        if (iceActive) {
+            var fst = getPlayerStrum(frozenLane);
+            var fx = fst != null ? fst.x : 732.0;
+            var fy = fst != null ? fst.y : 50.0;
+            iceBox.x = fx + 2.0;
+            iceBox.y = fy + 2.0;
+            iceTxt.x = fx + 2.0;
+            iceTxt.y = fy + 38.0;
+            if (fst != null) fst.color = 0xFF7DF9FF;
+        }
+
+        if (cheats.rainbowArrows) {
+            rainbowDirty = true;
+            if (!menuOpen) rainbowTimer += (elapsed * 24.0);
+            var pLen = rainbowPalette.length;
+            var pRecs = getStrumReceptors(ps.playerStrumline);
+            for (d in 0...pRecs.length) {
+                if (iceActive && d == frozenLane) continue;
+                var pIdx = Std.int(rainbowTimer + (d * 5)) % pLen;
+                if (pIdx < 0) pIdx += pLen;
+                pRecs[d].color = rainbowPalette[pIdx];
+            }
+            if (!hideOppActive) {
+                var oRecs = getStrumReceptors(ps.opponentStrumline);
+                for (d in 0...oRecs.length) {
+                    var pIdx = Std.int(rainbowTimer + (d * 5)) % pLen;
+                    if (pIdx < 0) pIdx += pLen;
+                    oRecs[d].color = rainbowPalette[pIdx];
+                }
+            }
+        }
+
+        if (hideOppActive || cheats.stealthNotes || cheats.rainbowArrows) {
+            var pLen = rainbowPalette.length;
+            if (ps.playerStrumline != null) {
+                if (ps.playerStrumline.notes != null && ps.playerStrumline.notes.members != null) {
+                    for (n in ps.playerStrumline.notes.members) {
+                        if (n == null || !n.alive) continue;
+                        if (cheats.stealthNotes) n.alpha = 0.22;
+                        if (cheats.rainbowArrows) {
+                            var pIdx = Std.int(rainbowTimer + ((n.direction % 4) * 5)) % pLen;
+                            if (pIdx < 0) pIdx += pLen;
+                            n.color = rainbowPalette[pIdx];
+                        }
+                    }
+                }
+                if (ps.playerStrumline.holdNotes != null && ps.playerStrumline.holdNotes.members != null) {
+                    for (h in ps.playerStrumline.holdNotes.members) {
+                        if (h == null || !h.alive) continue;
+                        if (cheats.stealthNotes) h.alpha = 0.18;
+                        if (cheats.rainbowArrows) {
+                            var pIdx = Std.int(rainbowTimer + ((h.noteDirection % 4) * 5)) % pLen;
+                            if (pIdx < 0) pIdx += pLen;
+                            h.color = rainbowPalette[pIdx];
+                        }
+                    }
+                }
+            }
+            if (ps.opponentStrumline != null) {
+                if (ps.opponentStrumline.notes != null && ps.opponentStrumline.notes.members != null) {
+                    for (n in ps.opponentStrumline.notes.members) {
+                        if (n == null || !n.alive) continue;
+                        if (hideOppActive) n.visible = false;
+                        else if (cheats.rainbowArrows) {
+                            var pIdx = Std.int(rainbowTimer + ((n.direction % 4) * 5)) % pLen;
+                            if (pIdx < 0) pIdx += pLen;
+                            n.color = rainbowPalette[pIdx];
+                        }
+                    }
+                }
+                if (ps.opponentStrumline.holdNotes != null && ps.opponentStrumline.holdNotes.members != null) {
+                    for (h in ps.opponentStrumline.holdNotes.members) {
+                        if (h == null || !h.alive) continue;
+                        if (hideOppActive) h.visible = false;
+                        else if (cheats.rainbowArrows) {
+                            var pIdx = Std.int(rainbowTimer + ((h.noteDirection % 4) * 5)) % pLen;
+                            if (pIdx < 0) pIdx += pLen;
+                            h.color = rainbowPalette[pIdx];
+                        }
+                    }
+                }
+            }
+        }
+
+        if (cheats.liveStats && statsTxt != null) {
+            var acc = 100.0;
+            var tNotes = Highscore.tallies.totalNotes;
+            if (tNotes > 0) {
+                var weighted = Highscore.tallies.sick + (Highscore.tallies.good * 0.67) + (Highscore.tallies.bad * 0.34);
+                acc = Math.max(0.0, Math.min(100.0, (weighted / tNotes) * 100.0));
+            }
+            var curMs = Math.max(0.0, menuOpen ? pausedSongPos : Conductor.instance.songPosition);
+            var totMs = getMusicLengthMs();
+            var cSec = Std.int(curMs / 1000.0);
+            var tSec = Std.int(totMs / 1000.0);
+            statsTxt.text =
+                "BPM: " + Math.round(Conductor.instance.bpm) + "   |   FPS: " + currentFps + "\n" +
+                "Genauigkeit: " + format2Dec(acc) + "%\n" +
+                "Song-Zeit: " + Std.int(cSec / 60) + ":" + pad2(cSec % 60) + " / " + Std.int(tSec / 60) + ":" + pad2(tSec % 60);
+        }
+
+        if (cheats.hideHud) applyHudVisibility();
+        if (cheats.lockCam) {
+            try { ps.cameraZoomRate = 0.0; } catch (e:Dynamic) {}
+            if (ps.camGame != null) {
+                ps.camGame.zoom = lockedCamZoom;
+                ps.camGame.shake(0, 0);
+            }
+            if (ps.camHUD != null) {
+                ps.camHUD.zoom = 1.0;
+                ps.camHUD.shake(0, 0);
+            }
+        }
+    }
+
+    override function onNoteHit(event):Void {
+        super.onNoteHit(event);
+        var ps = PlayState.instance;
+        if (ps == null || event == null || event.note == null || event.note.noteData == null) return;
+        var n = event.note;
+        var isPlayer = n.noteData.getMustHitNote();
+
+        if (isPlayer) {
+            if (drainIndex == 0 && oppHealthBefore != null) {
+                if (ps.health < oppHealthBefore) ps.health = oppHealthBefore;
+                oppHealthBefore = null;
+            }
+            enforceMinHp();
+
+            if (cheats.scoreBot && !cheats.botplay) {
+                var rc = 0;
+                if (botAccIndex == 1 && FlxG.random.int(1, 100) > 85) {
+                    rc = 1;
+                } else if (botAccIndex == 2) {
+                    var r = FlxG.random.int(1, 100);
+                    rc = (r > 96) ? 2 : ((r > 67) ? 1 : 0);
+                }
+                if (rc == 0) {
+                    event.judgement = "sick";
+                    event.score = 350;
+                    event.doesNotesplash = true;
+                } else if (rc == 1) {
+                    event.judgement = "good";
+                    event.score = 200;
+                    event.doesNotesplash = false;
+                } else {
+                    event.judgement = "bad";
+                    event.score = 100;
+                    event.doesNotesplash = false;
+                }
+
+                // Weekend-1 / Blazin' Spezialanimationen falls vorhanden
+                var noteKind = (n.noteData.kind != null) ? n.noteData.kind : "";
+                var combatAnim = getWeekend1CombatAnim(noteKind);
+                var bf = getBF();
+                if (combatAnim != null && bf != null) {
+                    var resolved = resolveWeekend1Anim(combatAnim);
+                    if (resolved != null) {
+                        try { bf.playAnimation(resolved, true); } catch (e:Dynamic) {}
+                        pgjpSpecialAnim = (resolved != "idle" && resolved != "danceLeft");
+                    }
+                }
+            } else if (cheats.alwaysSick) {
+                event.judgement = "sick";
+                event.score = 350;
+                event.hitDiff = 0.0;
+                event.doesNotesplash = true;
+            }
+
+            if (cheats.lifeSteal) {
+                event.healthChange = Math.abs(event.healthChange) + 0.023;
+            }
+
+            if (hitsoundIndex == 1) playSfx(0, 0.55);
+            else if (hitsoundIndex == 2) playSfx(1, 0.45);
+
+            // Nur Copilot-Treffer: eigene Tastentreffer zählt das Spiel selbst
+            if (copilotHitting) awardCopilotHit(event);
+
+            if (cheats.msOffsetDisplay) {
+                showMsOffsetPopup(Math.round(Conductor.instance.songPosition - n.strumTime));
+            }
+        } else {
+            // Gegner-Note getroffen (Opponent Hit / Drain)
+            var minClamp = Math.max(0.02, minHpValues[minHpIndex]);
+            if (drainIndex == 0 && oppHealthBefore == null) {
+                oppHealthBefore = ps.health;
+            } else if (drainIndex >= 2 && ps.health >= minClamp) {
+                oppDrainProtected = true;
+            }
+
+            if (drainIndex == 0) {
+                if (oppHealthBefore != null && ps.health < oppHealthBefore) ps.health = oppHealthBefore;
+            } else if (drainIndex >= 2 && !cheats.godMode) {
+                var dVal = drainValues[drainIndex];
+                if (dVal != null && dVal > 0.0) {
+                    if (ps.health > minClamp) {
+                        ps.health = Math.max(minClamp, ps.health - dVal);
+                    } else if (oppDrainProtected && ps.health < minClamp) {
+                        ps.health = minClamp;
+                    }
+                }
+            }
+            enforceMinHp();
+            if (cheats.bassShake) bassShakeIntensity = 18.0;
+        }
+    }
+
+    override function onNoteMiss(event):Void {
+        super.onNoteMiss(event);
+        var ps = PlayState.instance;
+        if (ps == null) return;
+
+        oppHealthBefore = null;
+        oppDrainProtected = false;
+
+        if (cheats.godMode) {
+            ps.health = getMaxHealth();
+            if (event != null) event.cancelEvent();
+            return;
+        }
+        var minHp = minHpValues[minHpIndex];
+        if (minHp > 0.0) {
+            if (ps.health < minHp) ps.health = minHp;
+        } else if (cheats.fcChallenge) {
+            ps.health = 0.0;
+        }
+    }
+
+    override function onGameOver(event):Void {
+        super.onGameOver(event);
+        var ps = PlayState.instance;
+        if (ps == null) return;
+
+        if (cheats.godMode) {
+            ps.health = getMaxHealth();
+            if (event != null) event.cancelEvent();
+            return;
+        }
+        var minHp = minHpValues[minHpIndex];
+        if (minHp > 0.0) {
+            if (ps.health < minHp) ps.health = minHp;
+            if (event != null) event.cancelEvent();
+            return;
+        }
+        if (drainIndex == 0 && oppHealthBefore != null && oppHealthBefore > 0.0) {
+            ps.health = oppHealthBefore;
+            oppHealthBefore = null;
+            if (event != null) event.cancelEvent();
+            return;
+        }
+        if (drainIndex >= 2 && oppDrainProtected) {
+            ps.health = 0.02;
+            oppDrainProtected = false;
+            if (event != null) event.cancelEvent();
+            return;
+        }
+
+        hideDodgeWarning();
+        hideIndieWarning();
+        unfreezeIce();
+        hideInkSplatters();
+        if (menuOpen) closeMenuImmediateForTransition();
+    }
+
+    override function onSongEnd(event):Void {
+        super.onSongEnd(event);
+        endingSongFlag = true;
+        updateCopilotStrum(); // isPlayer wieder auf true
+        savePersistentSettings();
+        if (menuOpen) closeMenuImmediateForTransition();
+    }
+
+    override function onSongRetry(event):Void {
+        super.onSongRetry(event);
+        try { setCopilotStrum(false); } catch (e:Dynamic) {}
+        endingSongFlag = false;
+    }
+}

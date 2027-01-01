@@ -9,7 +9,7 @@ I found that especially unfortunate, as this is a carefully tested utility and p
 
 For this reason, GitHub is now the official platform for the PlayGamesJP Multi-Mod Menu!
 
-My goal was to develop a fun and versatile sandbox and training collection. It is aimed at players who want to practice difficult sections, test boss mechanics, or simply experiment with Psych Engine 1.0.4.
+My goal was to develop a fun and versatile sandbox and training collection. It is aimed at players who want to practice difficult sections, test boss mechanics, or simply experiment with Codename Engine.
 
 Have fun with it! 🎮
 
@@ -31,6 +31,6 @@ Das fand ich besonders schade, da es sich um ein sorgfältig getestetes Hilfs- u
 
 Aus diesem Grund ist GitHub jetzt die offizielle Plattform für das PlayGamesJP Multi-Mod-Menü!
 
-Mein Ziel war es, eine unterhaltsame und vielseitige Sandbox- und Trainingssammlung zu entwickeln. Sie richtet sich an Spieler, die schwierige Abschnitte üben, Boss-Mechaniken testen oder einfach mit der Psych Engine 1.0.4 experimentieren möchten.
+Mein Ziel war es, eine unterhaltsame und vielseitige Sandbox- und Trainingssammlung zu entwickeln. Sie richtet sich an Spieler, die schwierige Abschnitte üben, Boss-Mechaniken testen oder einfach mit der Codename Engine experimentieren möchten.
 
 Viel Spaß damit! 🎮
